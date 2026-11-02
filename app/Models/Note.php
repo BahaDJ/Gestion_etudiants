@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\TypeNote;
+use Database\Factories\NoteFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+
+/**
+ * @property int $id
+ * @property int $etudiant_id
+ * @property int $matiere_id
+ * @property numeric-string $valeur
+ * @property TypeNote $type
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property-read Etudiant $etudiant
+ * @property-read Matiere $matiere
+ */
+#[Fillable(['etudiant_id', 'matiere_id', 'valeur', 'type'])]
+class Note extends Model
+{
+    /** @use HasFactory<NoteFactory> */
+    use HasFactory;
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function casts(): array
+    {
+        return [
+            'valeur' => 'decimal:2',
+            'type' => TypeNote::class,
+        ];
+    }
+
+    /**
+     * @return BelongsTo<Etudiant, $this>
+     */
+    public function etudiant(): BelongsTo
+    {
+        return $this->belongsTo(Etudiant::class);
+    }
+
+    /**
+     * @return BelongsTo<Matiere, $this>
+     */
+    public function matiere(): BelongsTo
+    {
+        return $this->belongsTo(Matiere::class);
+    }
+}
