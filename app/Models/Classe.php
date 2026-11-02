@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\ClasseFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * @property int $id
+ * @property string $code
+ * @property string $nom
+ * @property bool $actif
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
+#[Fillable(['code', 'nom', 'actif'])]
+class Classe extends Model
+{
+    /** @use HasFactory<ClasseFactory> */
+    use HasFactory;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'actif' => 'boolean',
+        ];
+    }
+
+    /**
+     * @return HasMany<Etudiant, $this>
+     */
+    public function etudiants(): HasMany
+    {
+        return $this->hasMany(Etudiant::class);
+    }
+
+    /**
+     * @param  Builder<Classe>  $query
+     * @return Builder<Classe>
+     */
+    public function scopeActives(Builder $query): Builder
+    {
+        return $query->where('actif', true);
+    }
+}

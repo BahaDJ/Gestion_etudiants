@@ -1,6 +1,8 @@
 <?php
 
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /*
@@ -47,4 +49,21 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/**
+ * Exécute une opération SQL censée échouer et retourne son SQLSTATE
+ * (23505 unicité, 23503 clé étrangère, 23514 CHECK, 23502 NOT NULL), ou null
+ * si elle a réussi. L'opération est isolée dans un SAVEPOINT : sous PostgreSQL,
+ * une erreur ferait sinon échouer toute la transaction englobante du test.
+ */
+function sqlState(Closure $operation): ?string
+{
+    try {
+        DB::transaction($operation);
+    } catch (QueryException $exception) {
+        return (string) $exception->getCode();
+    }
+
+    return null;
 }
