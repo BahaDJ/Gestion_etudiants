@@ -1,27 +1,28 @@
 <?php
 
-use Laravel\Fortify\Features;
+use App\Models\User;
 
-beforeEach(function () {
-    $this->skipUnlessFortifyHas(Features::registration());
+// L'inscription publique est volontairement désactivée (décision d'architecture) :
+// ces tests remplacent les anciens tests « new users can register ».
+
+test('registration screen is not available', function () {
+    $this->get('/register')->assertNotFound();
 });
 
-test('registration screen can be rendered', function () {
-    $response = $this->get(route('register'));
-
-    $response->assertOk();
-});
-
-test('new users can register', function () {
-    $response = $this->post(route('register.store'), [
+test('public users cannot create accounts through HTTP requests', function () {
+    $response = $this->post('/register', [
         'name' => 'John Doe',
-        'email' => 'test@example.com',
+        'email' => 'john@example.com',
         'password' => 'password',
         'password_confirmation' => 'password',
+        'role' => 'admin',
     ]);
 
-    $response->assertSessionHasNoErrors()
-        ->assertRedirect(route('dashboard', absolute: false));
+    expect($response->getStatusCode())->toBeIn([404, 405]);
+    $this->assertGuest();
+    expect(User::query()->where('email', 'john@example.com')->exists())->toBeFalse();
+});
 
-    $this->assertAuthenticated();
+test('login screen does not link to registration', function () {
+    $this->get(route('login'))->assertOk()->assertDontSee('Sign up');
 });

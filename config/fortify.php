@@ -143,7 +143,8 @@ return [
     */
 
     'features' => [
-        Features::registration(),
+        // L'inscription publique est désactivée : les comptes sont créés par un administrateur
+        // (php artisan user:create-admin). Ne pas réactiver sans revoir les rôles par défaut.
         Features::resetPasswords(),
         Features::emailVerification(),
     ],
