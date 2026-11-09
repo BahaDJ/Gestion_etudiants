@@ -8,7 +8,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
-use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -40,7 +40,9 @@ return Application::configure(basePath: dirname(__DIR__))
             ? response()->json(['message' => 'Authentification requise.'], 401)
             : null);
 
-        $exceptions->render(fn (AccessDeniedHttpException $e, Request $request) => $request->is('api/*')
+        // abort(403) (middleware de rôle) lève une HttpException générique et non un
+        // AccessDeniedHttpException : on cible donc le statut 403 de toute HttpException.
+        $exceptions->render(fn (HttpExceptionInterface $e, Request $request) => $request->is('api/*') && $e->getStatusCode() === 403
             ? response()->json(['message' => 'Action non autorisée.'], 403)
             : null);
 

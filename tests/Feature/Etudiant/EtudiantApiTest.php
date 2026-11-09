@@ -188,6 +188,18 @@ it('rejects invalid student data', function (array $surcharge, string $champ): v
     'id fourni' => [['id' => 5], 'id'],
 ]);
 
+it('accepts an e-mail of exactly 254 characters on create and update, and refuses 255', function (): void {
+    $limite = str_repeat('a', 249).'@x.tn'; // 254 caractères
+    $etudiant = Etudiant::factory()->create();
+
+    expect(mb_strlen($limite))->toBe(254);
+
+    $this->postJson(route('api.etudiants.store'), donneesEtudiantValides(['email' => $limite]))->assertCreated();
+
+    $this->patchJson(route('api.etudiants.update', $etudiant), ['email' => 'a'.$limite])->assertUnprocessable()->assertJsonValidationErrors('email');
+    $this->putJson(route('api.etudiants.update', $etudiant), donneesEtudiantValides(['email' => 'a'.$limite]))->assertUnprocessable()->assertJsonValidationErrors('email');
+});
+
 it('rejects an inactive class', function (): void {
     $inactive = Classe::factory()->inactive()->create();
 

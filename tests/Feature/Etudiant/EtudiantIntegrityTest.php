@@ -62,7 +62,13 @@ it('lets the database foreign keys act as the last safeguard against deleting gr
     $avecNote = Etudiant::factory()->create();
     Note::factory()->for($avecNote)->create();
 
-    expect(fn () => DB::table('etudiants')->where('id', $avecNote->id)->delete())->toThrow(QueryException::class);
+    // RefreshDatabase enveloppe le test dans une transaction : sous PostgreSQL, une erreur SQL
+    // l'aborte (SQLSTATE 25P02). La transaction imbriquée crée un savepoint annulé à l'échec,
+    // ce qui permet de continuer à interroger la base après le rejet par la clé étrangère.
+    expect(fn () => DB::transaction(
+        fn () => DB::table('etudiants')->where('id', $avecNote->id)->delete()
+    ))->toThrow(QueryException::class);
+
     expect(Etudiant::query()->whereKey($avecNote->id)->exists())->toBeTrue();
 });
 

@@ -9,6 +9,13 @@ use Illuminate\Validation\Rule;
 
 class StoreEtudiantRequest extends FormRequest
 {
+    /**
+     * Longueur maximale d'une adresse e-mail : 254 caractères (RFC 5321, limite du chemin SMTP).
+     * Plus strict que la colonne varchar(255) afin de ne jamais stocker une adresse inutilisable ;
+     * partagé avec UpdateEtudiantRequest pour garder POST, PUT et PATCH cohérents.
+     */
+    public const EMAIL_MAX_LENGTH = 254;
+
     public function authorize(): bool
     {
         return $this->user()?->can('create', Etudiant::class) ?? false;
@@ -29,7 +36,7 @@ class StoreEtudiantRequest extends FormRequest
         return [
             'nom' => ['required', 'string', 'max:100'],
             'prenom' => ['required', 'string', 'max:100'],
-            'email' => ['bail', 'required', 'string', 'email', 'max:255', $this->emailUnique(null)],
+            'email' => ['bail', 'required', 'string', 'email', 'max:'.self::EMAIL_MAX_LENGTH, $this->emailUnique(null)],
             'classe_id' => ['bail', 'required', 'integer', Rule::exists('classes', 'id')->where('actif', true)],
             // Champs protégés : jamais acceptés depuis le client.
             'id' => ['prohibited'],

@@ -1,0 +1,106 @@
+diff --git a/app/Http/Requests/StoreEtudiantRequest.php b/app/Http/Requests/StoreEtudiantRequest.php
+index 963f66b..b55f3ba 100644
+--- a/app/Http/Requests/StoreEtudiantRequest.php
++++ b/app/Http/Requests/StoreEtudiantRequest.php
+@@ -9,6 +9,13 @@
+ 
+ class StoreEtudiantRequest extends FormRequest
+ {
++    /**
++     * Longueur maximale d'une adresse e-mail : 254 caractères (RFC 5321, limite du chemin SMTP).
++     * Plus strict que la colonne varchar(255) afin de ne jamais stocker une adresse inutilisable ;
++     * partagé avec UpdateEtudiantRequest pour garder POST, PUT et PATCH cohérents.
++     */
++    public const EMAIL_MAX_LENGTH = 254;
++
+     public function authorize(): bool
+     {
+         return $this->user()?->can('create', Etudiant::class) ?? false;
+@@ -29,7 +36,7 @@ public function rules(): array
+         return [
+             'nom' => ['required', 'string', 'max:100'],
+             'prenom' => ['required', 'string', 'max:100'],
+-            'email' => ['bail', 'required', 'string', 'email', 'max:255', $this->emailUnique(null)],
++            'email' => ['bail', 'required', 'string', 'email', 'max:'.self::EMAIL_MAX_LENGTH, $this->emailUnique(null)],
+             'classe_id' => ['bail', 'required', 'integer', Rule::exists('classes', 'id')->where('actif', true)],
+             // Champs protégés : jamais acceptés depuis le client.
+             'id' => ['prohibited'],
+diff --git a/app/Http/Requests/UpdateEtudiantRequest.php b/app/Http/Requests/UpdateEtudiantRequest.php
+index c66a940..a851a8b 100644
+--- a/app/Http/Requests/UpdateEtudiantRequest.php
++++ b/app/Http/Requests/UpdateEtudiantRequest.php
+@@ -30,7 +30,7 @@ public function rules(): array
+         return [
+             'nom' => [$presence, 'string', 'max:100'],
+             'prenom' => [$presence, 'string', 'max:100'],
+-            'email' => ['bail', $presence, 'string', 'email', 'max:255', $this->emailUnique($etudiant->getKey())],
++            'email' => ['bail', $presence, 'string', 'email', 'max:'.self::EMAIL_MAX_LENGTH, $this->emailUnique($etudiant->getKey())],
+             // Une classe devenue inactive reste acceptée si c'est déjà celle de l'étudiant.
+             'classe_id' => ['bail', $presence, 'integer', Rule::exists('classes', 'id')->where(
+                 fn ($query) => $query->where('actif', true)->orWhere('id', $etudiant->classe_id)
+diff --git a/bootstrap/app.php b/bootstrap/app.php
+index cf9b57d..1d004c7 100644
+--- a/bootstrap/app.php
++++ b/bootstrap/app.php
+@@ -8,7 +8,7 @@
+ use Illuminate\Foundation\Configuration\Middleware;
+ use Illuminate\Http\Request;
+ use Illuminate\Routing\Middleware\SubstituteBindings;
+-use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
++use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+ 
+ return Application::configure(basePath: dirname(__DIR__))
+@@ -40,7 +40,9 @@
+             ? response()->json(['message' => 'Authentification requise.'], 401)
+             : null);
+ 
+-        $exceptions->render(fn (AccessDeniedHttpException $e, Request $request) => $request->is('api/*')
++        // abort(403) (middleware de rôle) lève une HttpException générique et non un
++        // AccessDeniedHttpException : on cible donc le statut 403 de toute HttpException.
++        $exceptions->render(fn (HttpExceptionInterface $e, Request $request) => $request->is('api/*') && $e->getStatusCode() === 403
+             ? response()->json(['message' => 'Action non autorisée.'], 403)
+             : null);
+ 
+diff --git a/tests/Feature/Etudiant/EtudiantApiTest.php b/tests/Feature/Etudiant/EtudiantApiTest.php
+index f2b1bda..e92bfd8 100644
+--- a/tests/Feature/Etudiant/EtudiantApiTest.php
++++ b/tests/Feature/Etudiant/EtudiantApiTest.php
+@@ -188,6 +188,18 @@ function donneesEtudiantValides(array $surcharge = []): array
+     'id fourni' => [['id' => 5], 'id'],
+ ]);
+ 
++it('accepts an e-mail of exactly 254 characters on create and update, and refuses 255', function (): void {
++    $limite = str_repeat('a', 249).'@x.tn'; // 254 caractères
++    $etudiant = Etudiant::factory()->create();
++
++    expect(mb_strlen($limite))->toBe(254);
++
++    $this->postJson(route('api.etudiants.store'), donneesEtudiantValides(['email' => $limite]))->assertCreated();
++
++    $this->patchJson(route('api.etudiants.update', $etudiant), ['email' => 'a'.$limite])->assertUnprocessable()->assertJsonValidationErrors('email');
++    $this->putJson(route('api.etudiants.update', $etudiant), donneesEtudiantValides(['email' => 'a'.$limite]))->assertUnprocessable()->assertJsonValidationErrors('email');
++});
++
+ it('rejects an inactive class', function (): void {
+     $inactive = Classe::factory()->inactive()->create();
+ 
+diff --git a/tests/Feature/Etudiant/EtudiantIntegrityTest.php b/tests/Feature/Etudiant/EtudiantIntegrityTest.php
+index e2664da..812d6b9 100644
+--- a/tests/Feature/Etudiant/EtudiantIntegrityTest.php
++++ b/tests/Feature/Etudiant/EtudiantIntegrityTest.php
+@@ -62,7 +62,13 @@
+     $avecNote = Etudiant::factory()->create();
+     Note::factory()->for($avecNote)->create();
+ 
+-    expect(fn () => DB::table('etudiants')->where('id', $avecNote->id)->delete())->toThrow(QueryException::class);
++    // RefreshDatabase enveloppe le test dans une transaction : sous PostgreSQL, une erreur SQL
++    // l'aborte (SQLSTATE 25P02). La transaction imbriquée crée un savepoint annulé à l'échec,
++    // ce qui permet de continuer à interroger la base après le rejet par la clé étrangère.
++    expect(fn () => DB::transaction(
++        fn () => DB::table('etudiants')->where('id', $avecNote->id)->delete()
++    ))->toThrow(QueryException::class);
++
+     expect(Etudiant::query()->whereKey($avecNote->id)->exists())->toBeTrue();
+ });
+ 

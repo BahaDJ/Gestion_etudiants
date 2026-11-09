@@ -30,7 +30,7 @@ class UpdateEtudiantRequest extends StoreEtudiantRequest
         return [
             'nom' => [$presence, 'string', 'max:100'],
             'prenom' => [$presence, 'string', 'max:100'],
-            'email' => ['bail', $presence, 'string', 'email', 'max:255', $this->emailUnique($etudiant->getKey())],
+            'email' => ['bail', $presence, 'string', 'email', 'max:'.self::EMAIL_MAX_LENGTH, $this->emailUnique($etudiant->getKey())],
             // Une classe devenue inactive reste acceptée si c'est déjà celle de l'étudiant.
             'classe_id' => ['bail', $presence, 'integer', Rule::exists('classes', 'id')->where(
                 fn ($query) => $query->where('actif', true)->orWhere('id', $etudiant->classe_id)
