@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\EtudiantNonSupprimableException;
+use App\Http\Requests\IndexEtudiantRequest;
+use App\Models\Etudiant;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Logique de gestion des dossiers étudiants. Un Etudiant est un dossier académique,
+ * pas un compte : aucun User n'est créé ni modifié ici.
+ */
+class EtudiantService
+{
+    private const CHAMPS_MODIFIABLES = ['nom', 'prenom', 'email', 'classe_id'];
+
+    private const PER_PAGE_DEFAUT = 15;
+
+    /**
+     * @param  array{search?: ?string, classe_id?: int|string|null, sort_by?: string, sort_dir?: string, per_page?: int|string}  $filtres  Filtres déjà validés (IndexEtudiantRequest).
+     * @return LengthAwarePaginator<int, Etudiant>
+     */
+    public function paginer(array $filtres): LengthAwarePaginator
+    {
+        $tri = $filtres['sort_by'] ?? 'nom';
+        // Défense en profondeur : seuls les champs explicitement autorisés peuvent servir au tri.
+        $tri = in_array($tri, IndexEtudiantRequest::TRIS_AUTORISES, true) ? $tri : 'nom';
+        $sens = ($filtres['sort_dir'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
+
+        return Etudiant::query()
+            ->with('classe')
+            ->withCount('notes')
+            ->when(
+                filled($filtres['classe_id'] ?? null),
+                fn (Builder $query) => $query->where('classe_id', (int) $filtres['classe_id'])
+            )
+            ->when(
+                filled($filtres['search'] ?? null),
+                fn (Builder $query) => $this->appliquerRecherche($query, (string) $filtres['search'])
+            )
+            ->orderBy($tri, $sens)
+            ->orderBy('id', $sens)
+            ->paginate((int) ($filtres['per_page'] ?? self::PER_PAGE_DEFAUT))
+            ->withQueryString();
+    }
+
+    public function charger(Etudiant $etudiant): Etudiant
+    {
+        return $etudiant->load('classe')->loadCount('notes');
+    }
+
+    /**
+     * @param  array<string, mixed>  $donnees
+     */
+    public function creer(array $donnees): Etudiant
+    {
+        $etudiant = Etudiant::query()->create(Arr::only($donnees, self::CHAMPS_MODIFIABLES));
+
+        return $this->charger($etudiant);
+    }
+
+    /**
+     * @param  array<string, mixed>  $donnees
+     */
+    public function modifier(Etudiant $etudiant, array $donnees): Etudiant
+    {
+        $etudiant->update(Arr::only($donnees, self::CHAMPS_MODIFIABLES));
+
+        return $this->charger($etudiant->refresh());
+    }
+
+    /**
+     * Supprime un dossier sans jamais supprimer de notes : refusé (409) s'il en possède.
+     *
+     * @throws EtudiantNonSupprimableException
+     */
+    public function supprimer(Etudiant $etudiant): void
+    {
+        try {
+            DB::transaction(function () use ($etudiant): void {
+                // Verrou pour éviter qu'une note soit ajoutée entre la vérification et la suppression.
+                $verrouille = Etudiant::query()->whereKey($etudiant->getKey())->lockForUpdate()->firstOrFail();
+
+                $nombreDeNotes = $verrouille->notes()->count();
+
+                if ($nombreDeNotes > 0) {
+                    throw EtudiantNonSupprimableException::parceQuIlADesNotes($nombreDeNotes);
+                }
+
+                $verrouille->delete();
+            });
+        } catch (QueryException $exception) {
+            // Filet de sécurité : violation de clé étrangère (SQLSTATE 23503) malgré la vérification.
+            if ($exception->getCode() === '23503') {
+                throw EtudiantNonSupprimableException::parceQueDesDonneesLeReferencent();
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * @param  Builder<Etudiant>  $query
+     */
+    private function appliquerRecherche(Builder $query, string $terme): void
+    {
+        $motif = '%'.addcslashes(trim($terme), '%_\\').'%';
+
+        $query->where(function (Builder $groupe) use ($motif): void {
+            $groupe->where('nom', 'ilike', $motif)
+                ->orWhere('prenom', 'ilike', $motif)
+                ->orWhere('email', 'ilike', $motif)
+                ->orWhereRaw("(prenom || ' ' || nom) ilike ?", [$motif])
+                ->orWhereRaw("(nom || ' ' || prenom) ilike ?", [$motif])
+                ->orWhereHas('classe', fn (Builder $classe) => $classe->where('code', 'ilike', $motif));
+        });
+    }
+}

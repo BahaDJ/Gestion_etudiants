@@ -1,0 +1,1779 @@
+diff --git a/app/Console/Commands/CreateAdminUser.php b/app/Console/Commands/CreateAdminUser.php
+new file mode 100644
+index 0000000..d3ecaaf
+--- /dev/null
++++ b/app/Console/Commands/CreateAdminUser.php
+@@ -0,0 +1,60 @@
++<?php
++
++namespace App\Console\Commands;
++
++use App\Enums\UserRole;
++use App\Models\User;
++use Illuminate\Console\Attributes\Description;
++use Illuminate\Console\Attributes\Signature;
++use Illuminate\Console\Command;
++use Illuminate\Support\Facades\Validator;
++use Illuminate\Validation\Rules\Password;
++
++/**
++ * Création sécurisée d'un compte administrateur : aucun identifiant n'est codé en dur
++ * et le mot de passe est demandé en saisie masquée (jamais en argument, donc hors historique shell).
++ */
++#[Signature('user:create-admin {email : Adresse e-mail de l\'administrateur} {--name= : Nom affiché}')]
++#[Description('Crée un compte administrateur (mot de passe saisi de façon masquée)')]
++class CreateAdminUser extends Command
++{
++    public function handle(): int
++    {
++        $email = mb_strtolower(trim((string) $this->argument('email')));
++        $name = trim((string) ($this->option('name') ?: $this->ask('Nom')));
++
++        $motDePasse = (string) $this->secret('Mot de passe');
++        $confirmation = (string) $this->secret('Confirmer le mot de passe');
++
++        $validator = Validator::make(
++            ['name' => $name, 'email' => $email, 'password' => $motDePasse, 'password_confirmation' => $confirmation],
++            [
++                'name' => ['required', 'string', 'max:255'],
++                'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
++                'password' => ['required', 'confirmed', Password::default()],
++            ],
++        );
++
++        if ($validator->fails()) {
++            foreach ($validator->errors()->all() as $erreur) {
++                $this->error($erreur);
++            }
++
++            return self::FAILURE;
++        }
++
++        $user = new User([
++            'name' => $name,
++            'email' => $email,
++            'password' => $motDePasse,
++        ]);
++        // « role » n'est pas assignable en masse : affectation explicite et volontaire.
++        $user->role = UserRole::Admin;
++        $user->email_verified_at = now();
++        $user->save();
++
++        $this->info("Administrateur créé : {$email}");
++
++        return self::SUCCESS;
++    }
++}
+diff --git a/app/Enums/TypeNote.php b/app/Enums/TypeNote.php
+new file mode 100644
+index 0000000..1fbc8af
+--- /dev/null
++++ b/app/Enums/TypeNote.php
+@@ -0,0 +1,38 @@
++<?php
++
++namespace App\Enums;
++
++/**
++ * Type d'évaluation d'une note. Les valeurs correspondent à la contrainte CHECK
++ * de notes.type (« DS », « EXAMEN », « TP »).
++ */
++enum TypeNote: string
++{
++    case DS = 'DS';
++    case EXAMEN = 'EXAMEN';
++    case TP = 'TP';
++
++    /**
++     * Normalise une saisie utilisateur (« ds », « Examen », « tp ») ; null si le type est inconnu.
++     */
++    public static function fromInput(mixed $valeur): ?self
++    {
++        if ($valeur instanceof self) {
++            return $valeur;
++        }
++
++        if (! is_string($valeur)) {
++            return null;
++        }
++
++        return self::tryFrom(mb_strtoupper(trim($valeur)));
++    }
++
++    /**
++     * @return list<string>
++     */
++    public static function values(): array
++    {
++        return array_map(static fn (self $type): string => $type->value, self::cases());
++    }
++}
+diff --git a/app/Enums/UserRole.php b/app/Enums/UserRole.php
+new file mode 100644
+index 0000000..0d80484
+--- /dev/null
++++ b/app/Enums/UserRole.php
+@@ -0,0 +1,22 @@
++<?php
++
++namespace App\Enums;
++
++/**
++ * Rôles applicatifs (users.role). Les valeurs sont figées dans la migration
++ * et dans la contrainte CHECK de la base : toute nouvelle valeur exige une migration.
++ */
++enum UserRole: string
++{
++    case Admin = 'admin';
++    case Enseignant = 'enseignant';
++    case Etudiant = 'etudiant';
++
++    /**
++     * @return list<string>
++     */
++    public static function values(): array
++    {
++        return array_map(static fn (self $role): string => $role->value, self::cases());
++    }
++}
+diff --git a/app/Exceptions/EtudiantNonSupprimableException.php b/app/Exceptions/EtudiantNonSupprimableException.php
+new file mode 100644
+index 0000000..f855c52
+--- /dev/null
++++ b/app/Exceptions/EtudiantNonSupprimableException.php
+@@ -0,0 +1,25 @@
++<?php
++
++namespace App\Exceptions;
++
++use RuntimeException;
++
++/**
++ * Suppression refusée : l'étudiant possède des données académiques (notes).
++ * Rendue en HTTP 409 (voir bootstrap/app.php).
++ */
++class EtudiantNonSupprimableException extends RuntimeException
++{
++    public static function parceQuIlADesNotes(int $nombreDeNotes): self
++    {
++        return new self(
++            "Impossible de supprimer cet étudiant : {$nombreDeNotes} note(s) lui sont rattachée(s). "
++            .'Les notes doivent être traitées avant la suppression du dossier.'
++        );
++    }
++
++    public static function parceQueDesDonneesLeReferencent(): self
++    {
++        return new self('Impossible de supprimer cet étudiant : des données académiques le référencent.');
++    }
++}
+diff --git a/app/Http/Controllers/Api/EtudiantController.php b/app/Http/Controllers/Api/EtudiantController.php
+new file mode 100644
+index 0000000..d94de8e
+--- /dev/null
++++ b/app/Http/Controllers/Api/EtudiantController.php
+@@ -0,0 +1,56 @@
++<?php
++
++namespace App\Http\Controllers\Api;
++
++use App\Http\Controllers\Controller;
++use App\Http\Requests\IndexEtudiantRequest;
++use App\Http\Requests\StoreEtudiantRequest;
++use App\Http\Requests\UpdateEtudiantRequest;
++use App\Http\Resources\EtudiantResource;
++use App\Models\Etudiant;
++use App\Services\EtudiantService;
++use Illuminate\Http\JsonResponse;
++use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
++use Illuminate\Support\Facades\Gate;
++
++/**
++ * Contrôleur fin : l'autorisation est portée par EtudiantPolicy (Form Requests ou Gate),
++ * la logique métier par EtudiantService.
++ */
++class EtudiantController extends Controller
++{
++    public function __construct(private readonly EtudiantService $etudiants) {}
++
++    public function index(IndexEtudiantRequest $request): AnonymousResourceCollection
++    {
++        return EtudiantResource::collection($this->etudiants->paginer($request->validated()));
++    }
++
++    public function store(StoreEtudiantRequest $request): JsonResponse
++    {
++        $etudiant = $this->etudiants->creer($request->validated());
++
++        return (new EtudiantResource($etudiant))->response()->setStatusCode(201);
++    }
++
++    public function show(Etudiant $etudiant): EtudiantResource
++    {
++        Gate::authorize('view', $etudiant);
++
++        return new EtudiantResource($this->etudiants->charger($etudiant));
++    }
++
++    public function update(UpdateEtudiantRequest $request, Etudiant $etudiant): EtudiantResource
++    {
++        return new EtudiantResource($this->etudiants->modifier($etudiant, $request->validated()));
++    }
++
++    public function destroy(Etudiant $etudiant): JsonResponse
++    {
++        Gate::authorize('delete', $etudiant);
++
++        $this->etudiants->supprimer($etudiant);
++
++        return response()->json(null, 204);
++    }
++}
+diff --git a/app/Http/Middleware/EnsureUserHasRole.php b/app/Http/Middleware/EnsureUserHasRole.php
+new file mode 100644
+index 0000000..1ea96b4
+--- /dev/null
++++ b/app/Http/Middleware/EnsureUserHasRole.php
+@@ -0,0 +1,32 @@
++<?php
++
++namespace App\Http\Middleware;
++
++use App\Enums\UserRole;
++use Closure;
++use Illuminate\Http\Request;
++use Symfony\Component\HttpFoundation\Response;
++
++/**
++ * Usage : ->middleware('role:admin') ou 'role:admin,enseignant'.
++ * Garde grossière par groupe de routes ; les Policies restent la référence pour chaque action.
++ */
++class EnsureUserHasRole
++{
++    public function handle(Request $request, Closure $next, string ...$roles): Response
++    {
++        $user = $request->user();
++
++        if ($user === null) {
++            abort(401);
++        }
++
++        $autorises = array_filter(array_map(UserRole::tryFrom(...), $roles));
++
++        if (! $user->hasRole(...$autorises)) {
++            abort(403);
++        }
++
++        return $next($request);
++    }
++}
+diff --git a/app/Http/Requests/IndexEtudiantRequest.php b/app/Http/Requests/IndexEtudiantRequest.php
+new file mode 100644
+index 0000000..dd094d5
+--- /dev/null
++++ b/app/Http/Requests/IndexEtudiantRequest.php
+@@ -0,0 +1,33 @@
++<?php
++
++namespace App\Http\Requests;
++
++use App\Models\Etudiant;
++use Illuminate\Foundation\Http\FormRequest;
++use Illuminate\Validation\Rule;
++
++class IndexEtudiantRequest extends FormRequest
++{
++    /** Champs de tri explicitement autorisés. */
++    public const TRIS_AUTORISES = ['id', 'nom', 'prenom', 'email', 'classe_id', 'created_at'];
++
++    public function authorize(): bool
++    {
++        return $this->user()?->can('viewAny', Etudiant::class) ?? false;
++    }
++
++    /**
++     * @return array<string, array<int, mixed>>
++     */
++    public function rules(): array
++    {
++        return [
++            'search' => ['sometimes', 'nullable', 'string', 'max:100'],
++            'classe_id' => ['bail', 'sometimes', 'nullable', 'integer', 'exists:classes,id'],
++            'sort_by' => ['sometimes', 'string', Rule::in(self::TRIS_AUTORISES)],
++            'sort_dir' => ['sometimes', 'string', Rule::in(['asc', 'desc'])],
++            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
++            'page' => ['sometimes', 'integer', 'min:1'],
++        ];
++    }
++}
+diff --git a/app/Http/Requests/StoreEtudiantRequest.php b/app/Http/Requests/StoreEtudiantRequest.php
+new file mode 100644
+index 0000000..963f66b
+--- /dev/null
++++ b/app/Http/Requests/StoreEtudiantRequest.php
+@@ -0,0 +1,79 @@
++<?php
++
++namespace App\Http\Requests;
++
++use App\Models\Etudiant;
++use Closure;
++use Illuminate\Foundation\Http\FormRequest;
++use Illuminate\Validation\Rule;
++
++class StoreEtudiantRequest extends FormRequest
++{
++    public function authorize(): bool
++    {
++        return $this->user()?->can('create', Etudiant::class) ?? false;
++    }
++
++    protected function prepareForValidation(): void
++    {
++        if (is_string($this->input('email'))) {
++            $this->merge(['email' => mb_strtolower(trim($this->input('email')))]);
++        }
++    }
++
++    /**
++     * @return array<string, array<int, mixed>>
++     */
++    public function rules(): array
++    {
++        return [
++            'nom' => ['required', 'string', 'max:100'],
++            'prenom' => ['required', 'string', 'max:100'],
++            'email' => ['bail', 'required', 'string', 'email', 'max:255', $this->emailUnique(null)],
++            'classe_id' => ['bail', 'required', 'integer', Rule::exists('classes', 'id')->where('actif', true)],
++            // Champs protégés : jamais acceptés depuis le client.
++            'id' => ['prohibited'],
++            'role' => ['prohibited'],
++            'user_id' => ['prohibited'],
++        ];
++    }
++
++    /**
++     * @return array<string, string>
++     */
++    public function messages(): array
++    {
++        return self::messagesCommuns();
++    }
++
++    /**
++     * @return array<string, string>
++     */
++    public static function messagesCommuns(): array
++    {
++        return [
++            'classe_id.exists' => 'La classe sélectionnée n\'existe pas ou est inactive.',
++            'email.email' => 'L\'adresse e-mail n\'est pas valide.',
++            'role.prohibited' => 'Ce champ ne peut pas être fourni.',
++            'user_id.prohibited' => 'Ce champ ne peut pas être fourni.',
++            'id.prohibited' => 'Ce champ ne peut pas être fourni.',
++        ];
++    }
++
++    /**
++     * L'index d'unicité de la base ignore la casse (lower(email)) : la règle fait de même.
++     */
++    protected function emailUnique(?int $ignoreId): Closure
++    {
++        return function (string $attribute, mixed $value, Closure $fail) use ($ignoreId): void {
++            $existe = Etudiant::query()
++                ->whereRaw('lower(email) = ?', [mb_strtolower((string) $value)])
++                ->when($ignoreId !== null, fn ($query) => $query->whereKeyNot($ignoreId))
++                ->exists();
++
++            if ($existe) {
++                $fail('Cette adresse e-mail est déjà utilisée par un autre étudiant.');
++            }
++        };
++    }
++}
+diff --git a/app/Http/Requests/UpdateEtudiantRequest.php b/app/Http/Requests/UpdateEtudiantRequest.php
+new file mode 100644
+index 0000000..c66a940
+--- /dev/null
++++ b/app/Http/Requests/UpdateEtudiantRequest.php
+@@ -0,0 +1,43 @@
++<?php
++
++namespace App\Http\Requests;
++
++use App\Models\Etudiant;
++use Illuminate\Validation\Rule;
++
++/**
++ * PUT : tous les champs sont requis. PATCH : mise à jour partielle (« sometimes »).
++ */
++class UpdateEtudiantRequest extends StoreEtudiantRequest
++{
++    public function authorize(): bool
++    {
++        $etudiant = $this->route('etudiant');
++
++        return $etudiant instanceof Etudiant
++            && ($this->user()?->can('update', $etudiant) ?? false);
++    }
++
++    /**
++     * @return array<string, array<int, mixed>>
++     */
++    public function rules(): array
++    {
++        /** @var Etudiant $etudiant */
++        $etudiant = $this->route('etudiant');
++        $presence = $this->isMethod('PATCH') ? 'sometimes' : 'required';
++
++        return [
++            'nom' => [$presence, 'string', 'max:100'],
++            'prenom' => [$presence, 'string', 'max:100'],
++            'email' => ['bail', $presence, 'string', 'email', 'max:255', $this->emailUnique($etudiant->getKey())],
++            // Une classe devenue inactive reste acceptée si c'est déjà celle de l'étudiant.
++            'classe_id' => ['bail', $presence, 'integer', Rule::exists('classes', 'id')->where(
++                fn ($query) => $query->where('actif', true)->orWhere('id', $etudiant->classe_id)
++            )],
++            'id' => ['prohibited'],
++            'role' => ['prohibited'],
++            'user_id' => ['prohibited'],
++        ];
++    }
++}
+diff --git a/app/Http/Resources/ClasseResource.php b/app/Http/Resources/ClasseResource.php
+new file mode 100644
+index 0000000..2b7750b
+--- /dev/null
++++ b/app/Http/Resources/ClasseResource.php
+@@ -0,0 +1,26 @@
++<?php
++
++namespace App\Http\Resources;
++
++use App\Models\Classe;
++use Illuminate\Http\Request;
++use Illuminate\Http\Resources\Json\JsonResource;
++
++/**
++ * @mixin Classe
++ */
++class ClasseResource extends JsonResource
++{
++    /**
++     * @return array<string, mixed>
++     */
++    public function toArray(Request $request): array
++    {
++        return [
++            'id' => $this->id,
++            'code' => $this->code,
++            'nom' => $this->nom,
++            'actif' => $this->actif,
++        ];
++    }
++}
+diff --git a/app/Http/Resources/EtudiantResource.php b/app/Http/Resources/EtudiantResource.php
+new file mode 100644
+index 0000000..e4add99
+--- /dev/null
++++ b/app/Http/Resources/EtudiantResource.php
+@@ -0,0 +1,33 @@
++<?php
++
++namespace App\Http\Resources;
++
++use App\Models\Etudiant;
++use Illuminate\Http\Request;
++use Illuminate\Http\Resources\Json\JsonResource;
++
++/**
++ * Structure publique d'un dossier étudiant (aucune donnée de compte ni champ interne).
++ *
++ * @mixin Etudiant
++ */
++class EtudiantResource extends JsonResource
++{
++    /**
++     * @return array<string, mixed>
++     */
++    public function toArray(Request $request): array
++    {
++        return [
++            'id' => $this->id,
++            'nom' => $this->nom,
++            'prenom' => $this->prenom,
++            'email' => $this->email,
++            'classe_id' => $this->classe_id,
++            'classe' => new ClasseResource($this->whenLoaded('classe')),
++            'notes_count' => $this->whenCounted('notes'),
++            'created_at' => $this->created_at?->toIso8601String(),
++            'updated_at' => $this->updated_at?->toIso8601String(),
++        ];
++    }
++}
+diff --git a/app/Models/User.php b/app/Models/User.php
+index 6728807..4c4cfd5 100644
+--- a/app/Models/User.php
++++ b/app/Models/User.php
+@@ -2,6 +2,7 @@
+ 
+ namespace App\Models;
+ 
++use App\Enums\UserRole;
+ use Database\Factories\UserFactory;
+ use Illuminate\Contracts\Auth\MustVerifyEmail;
+ use Illuminate\Database\Eloquent\Attributes\Fillable;
+@@ -18,6 +19,7 @@
+  * @property string $email
+  * @property Carbon|null $email_verified_at
+  * @property string $password
++ * @property UserRole $role
+  * @property string|null $two_factor_secret
+  * @property string|null $two_factor_recovery_codes
+  * @property Carbon|null $two_factor_confirmed_at
+@@ -32,6 +34,16 @@ class User extends Authenticatable implements MustVerifyEmail
+     /** @use HasFactory<UserFactory> */
+     use HasFactory, Notifiable;
+ 
++    /**
++     * Valeur par défaut = rôle de moindre privilège. « role » n'est volontairement pas
++     * dans #[Fillable] : il ne peut jamais être affecté en masse depuis une requête.
++     *
++     * @var array<string, mixed>
++     */
++    protected $attributes = [
++        'role' => 'etudiant',
++    ];
++
+     /**
+      * Get the attributes that should be cast.
+      *
+@@ -42,9 +54,20 @@ protected function casts(): array
+         return [
+             'email_verified_at' => 'datetime',
+             'password' => 'hashed',
++            'role' => UserRole::class,
+         ];
+     }
+ 
++    public function hasRole(UserRole ...$roles): bool
++    {
++        return in_array($this->role, $roles, true);
++    }
++
++    public function isAdmin(): bool
++    {
++        return $this->hasRole(UserRole::Admin);
++    }
++
+     /**
+      * Get the user's initials
+      */
+diff --git a/app/Policies/EtudiantPolicy.php b/app/Policies/EtudiantPolicy.php
+new file mode 100644
+index 0000000..88a2c6e
+--- /dev/null
++++ b/app/Policies/EtudiantPolicy.php
+@@ -0,0 +1,38 @@
++<?php
++
++namespace App\Policies;
++
++use App\Models\Etudiant;
++use App\Models\User;
++
++/**
++ * La gestion des dossiers étudiants est une responsabilité exclusive des administrateurs.
++ * Un étudiant ou un enseignant authentifié n'obtient aucun droit du seul fait d'être connecté.
++ */
++class EtudiantPolicy
++{
++    public function viewAny(User $user): bool
++    {
++        return $user->isAdmin();
++    }
++
++    public function view(User $user, Etudiant $etudiant): bool
++    {
++        return $user->isAdmin();
++    }
++
++    public function create(User $user): bool
++    {
++        return $user->isAdmin();
++    }
++
++    public function update(User $user, Etudiant $etudiant): bool
++    {
++        return $user->isAdmin();
++    }
++
++    public function delete(User $user, Etudiant $etudiant): bool
++    {
++        return $user->isAdmin();
++    }
++}
+diff --git a/app/Services/EtudiantService.php b/app/Services/EtudiantService.php
+new file mode 100644
+index 0000000..10126d5
+--- /dev/null
++++ b/app/Services/EtudiantService.php
+@@ -0,0 +1,123 @@
++<?php
++
++namespace App\Services;
++
++use App\Exceptions\EtudiantNonSupprimableException;
++use App\Http\Requests\IndexEtudiantRequest;
++use App\Models\Etudiant;
++use Illuminate\Database\Eloquent\Builder;
++use Illuminate\Database\QueryException;
++use Illuminate\Pagination\LengthAwarePaginator;
++use Illuminate\Support\Arr;
++use Illuminate\Support\Facades\DB;
++
++/**
++ * Logique de gestion des dossiers étudiants. Un Etudiant est un dossier académique,
++ * pas un compte : aucun User n'est créé ni modifié ici.
++ */
++class EtudiantService
++{
++    private const CHAMPS_MODIFIABLES = ['nom', 'prenom', 'email', 'classe_id'];
++
++    private const PER_PAGE_DEFAUT = 15;
++
++    /**
++     * @param  array{search?: ?string, classe_id?: int|string|null, sort_by?: string, sort_dir?: string, per_page?: int|string}  $filtres  Filtres déjà validés (IndexEtudiantRequest).
++     * @return LengthAwarePaginator<int, Etudiant>
++     */
++    public function paginer(array $filtres): LengthAwarePaginator
++    {
++        $tri = $filtres['sort_by'] ?? 'nom';
++        // Défense en profondeur : seuls les champs explicitement autorisés peuvent servir au tri.
++        $tri = in_array($tri, IndexEtudiantRequest::TRIS_AUTORISES, true) ? $tri : 'nom';
++        $sens = ($filtres['sort_dir'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
++
++        return Etudiant::query()
++            ->with('classe')
++            ->withCount('notes')
++            ->when(
++                filled($filtres['classe_id'] ?? null),
++                fn (Builder $query) => $query->where('classe_id', (int) $filtres['classe_id'])
++            )
++            ->when(
++                filled($filtres['search'] ?? null),
++                fn (Builder $query) => $this->appliquerRecherche($query, (string) $filtres['search'])
++            )
++            ->orderBy($tri, $sens)
++            ->orderBy('id', $sens)
++            ->paginate((int) ($filtres['per_page'] ?? self::PER_PAGE_DEFAUT))
++            ->withQueryString();
++    }
++
++    public function charger(Etudiant $etudiant): Etudiant
++    {
++        return $etudiant->load('classe')->loadCount('notes');
++    }
++
++    /**
++     * @param  array<string, mixed>  $donnees
++     */
++    public function creer(array $donnees): Etudiant
++    {
++        $etudiant = Etudiant::query()->create(Arr::only($donnees, self::CHAMPS_MODIFIABLES));
++
++        return $this->charger($etudiant);
++    }
++
++    /**
++     * @param  array<string, mixed>  $donnees
++     */
++    public function modifier(Etudiant $etudiant, array $donnees): Etudiant
++    {
++        $etudiant->update(Arr::only($donnees, self::CHAMPS_MODIFIABLES));
++
++        return $this->charger($etudiant->refresh());
++    }
++
++    /**
++     * Supprime un dossier sans jamais supprimer de notes : refusé (409) s'il en possède.
++     *
++     * @throws EtudiantNonSupprimableException
++     */
++    public function supprimer(Etudiant $etudiant): void
++    {
++        try {
++            DB::transaction(function () use ($etudiant): void {
++                // Verrou pour éviter qu'une note soit ajoutée entre la vérification et la suppression.
++                $verrouille = Etudiant::query()->whereKey($etudiant->getKey())->lockForUpdate()->firstOrFail();
++
++                $nombreDeNotes = $verrouille->notes()->count();
++
++                if ($nombreDeNotes > 0) {
++                    throw EtudiantNonSupprimableException::parceQuIlADesNotes($nombreDeNotes);
++                }
++
++                $verrouille->delete();
++            });
++        } catch (QueryException $exception) {
++            // Filet de sécurité : violation de clé étrangère (SQLSTATE 23503) malgré la vérification.
++            if ($exception->getCode() === '23503') {
++                throw EtudiantNonSupprimableException::parceQueDesDonneesLeReferencent();
++            }
++
++            throw $exception;
++        }
++    }
++
++    /**
++     * @param  Builder<Etudiant>  $query
++     */
++    private function appliquerRecherche(Builder $query, string $terme): void
++    {
++        $motif = '%'.addcslashes(trim($terme), '%_\\').'%';
++
++        $query->where(function (Builder $groupe) use ($motif): void {
++            $groupe->where('nom', 'ilike', $motif)
++                ->orWhere('prenom', 'ilike', $motif)
++                ->orWhere('email', 'ilike', $motif)
++                ->orWhereRaw("(prenom || ' ' || nom) ilike ?", [$motif])
++                ->orWhereRaw("(nom || ' ' || prenom) ilike ?", [$motif])
++                ->orWhereHas('classe', fn (Builder $classe) => $classe->where('code', 'ilike', $motif));
++        });
++    }
++}
+diff --git a/app/Services/MoyenneService.php b/app/Services/MoyenneService.php
+new file mode 100644
+index 0000000..a19f305
+--- /dev/null
++++ b/app/Services/MoyenneService.php
+@@ -0,0 +1,121 @@
++<?php
++
++namespace App\Services;
++
++/**
++ * Calcul de la moyenne pondérée, de la mention et du statut (RG2, RG3, RG6, RG7).
++ *
++ * Aucun résultat n'est stocké. La configuration (config/scolarite.php) peut être
++ * passée explicitement, ce qui rend le service testable sans conteneur Laravel.
++ *
++ * @phpstan-type Matiere array{coefficient: numeric-string|int|float, valeurs: array<array-key, numeric-string|int|float>}
++ * @phpstan-type Config array{decimales: int, admission: array{seuil: int|float}, mentions: list<array{seuil: int|float, libelle: string}>}
++ */
++class MoyenneService
++{
++    /** @var Config */
++    private array $config;
++
++    /**
++     * @param  Config|null  $config
++     */
++    public function __construct(?array $config = null)
++    {
++        /** @var Config $resolue */
++        $resolue = $config ?? config('scolarite');
++
++        $mentions = $resolue['mentions'];
++        usort($mentions, static fn (array $a, array $b): int => $b['seuil'] <=> $a['seuil']);
++        $resolue['mentions'] = $mentions;
++
++        $this->config = $resolue;
++    }
++
++    /**
++     * Moyenne arithmétique des notes d'une matière, tous types confondus ; null sans note.
++     *
++     * @param  array<array-key, numeric-string|int|float>  $valeurs
++     */
++    public function moyenneMatiere(array $valeurs): ?float
++    {
++        if ($valeurs === []) {
++            return null;
++        }
++
++        return array_sum(array_map(floatval(...), $valeurs)) / count($valeurs);
++    }
++
++    /**
++     * Moyenne générale = Σ(moyenne matière × coefficient) / Σ coefficients,
++     * sur les matières ayant au moins une note, arrondie à la précision publiée.
++     *
++     * @param  array<array-key, Matiere>  $matieres
++     */
++    public function moyenneGenerale(array $matieres): ?float
++    {
++        $somme = 0.0;
++        $coefficients = 0.0;
++
++        foreach ($matieres as $matiere) {
++            $moyenne = $this->moyenneMatiere($matiere['valeurs']);
++            $coefficient = (float) $matiere['coefficient'];
++
++            if ($moyenne === null || $coefficient <= 0) {
++                continue;
++            }
++
++            $somme += $moyenne * $coefficient;
++            $coefficients += $coefficient;
++        }
++
++        if ($coefficients <= 0.0) {
++            return null;
++        }
++
++        return round($somme / $coefficients, $this->config['decimales']);
++    }
++
++    /**
++     * @param  array<array-key, Matiere>  $matieres
++     */
++    public function calculer(array $matieres): ResultatMoyenne
++    {
++        $moyenne = $this->moyenneGenerale($matieres);
++
++        if ($moyenne === null) {
++            return new ResultatMoyenne(null, null, null);
++        }
++
++        return new ResultatMoyenne($moyenne, $this->mention($moyenne), $this->statut($moyenne));
++    }
++
++    /**
++     * Mention évaluée sur la moyenne arrondie ; aucune mention sous le seuil d'admission.
++     */
++    public function mention(float $moyenne): ?string
++    {
++        $moyenne = $this->arrondir($moyenne);
++
++        if ($moyenne < $this->config['admission']['seuil']) {
++            return null;
++        }
++
++        foreach ($this->config['mentions'] as $mention) {
++            if ($moyenne >= $mention['seuil']) {
++                return $mention['libelle'];
++            }
++        }
++
++        return null;
++    }
++
++    public function statut(float $moyenne): string
++    {
++        return $this->arrondir($moyenne) >= $this->config['admission']['seuil'] ? 'Admis' : 'Ajourné';
++    }
++
++    private function arrondir(float $moyenne): float
++    {
++        return round($moyenne, $this->config['decimales']);
++    }
++}
+diff --git a/app/Services/ResultatMoyenne.php b/app/Services/ResultatMoyenne.php
+new file mode 100644
+index 0000000..f99356e
+--- /dev/null
++++ b/app/Services/ResultatMoyenne.php
+@@ -0,0 +1,33 @@
++<?php
++
++namespace App\Services;
++
++/**
++ * Résultat immuable d'un calcul de moyenne générale.
++ * Sans aucune note : moyenne, mention et statut valent tous null.
++ */
++final readonly class ResultatMoyenne
++{
++    public function __construct(
++        public ?float $moyenne,
++        public ?string $mention,
++        public ?string $statut,
++    ) {}
++
++    public function aUneMoyenne(): bool
++    {
++        return $this->moyenne !== null;
++    }
++
++    /**
++     * @return array{moyenne: ?float, mention: ?string, statut: ?string}
++     */
++    public function toArray(): array
++    {
++        return [
++            'moyenne' => $this->moyenne,
++            'mention' => $this->mention,
++            'statut' => $this->statut,
++        ];
++    }
++}
+diff --git a/bootstrap/app.php b/bootstrap/app.php
+index 1085719..cf9b57d 100644
+--- a/bootstrap/app.php
++++ b/bootstrap/app.php
+@@ -1,21 +1,52 @@
+ <?php
+ 
++use App\Exceptions\EtudiantNonSupprimableException;
++use App\Http\Middleware\EnsureUserHasRole;
++use Illuminate\Auth\AuthenticationException;
+ use Illuminate\Foundation\Application;
+ use Illuminate\Foundation\Configuration\Exceptions;
+ use Illuminate\Foundation\Configuration\Middleware;
+ use Illuminate\Http\Request;
++use Illuminate\Routing\Middleware\SubstituteBindings;
++use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
++use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+ 
+ return Application::configure(basePath: dirname(__DIR__))
+     ->withRouting(
+         web: __DIR__.'/../routes/web.php',
++        api: __DIR__.'/../routes/api.php',
+         commands: __DIR__.'/../routes/console.php',
+         health: '/up',
+     )
+     ->withMiddleware(function (Middleware $middleware): void {
+-        //
++        $middleware->alias([
++            'role' => EnsureUserHasRole::class,
++        ]);
++
++        // Le contrôle de rôle s'exécute avant la résolution des modèles de route :
++        // un non-administrateur reçoit 403 (et non 404) même pour un identifiant inexistant.
++        $middleware->prependToPriorityList(
++            before: SubstituteBindings::class,
++            prepend: EnsureUserHasRole::class,
++        );
+     })
+     ->withExceptions(function (Exceptions $exceptions): void {
+         $exceptions->shouldRenderJsonWhen(
+             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+         );
++
++        // Réponses d'erreur API homogènes, sans détail d'implémentation (noms de modèles, etc.).
++        $exceptions->render(fn (AuthenticationException $e, Request $request) => $request->is('api/*')
++            ? response()->json(['message' => 'Authentification requise.'], 401)
++            : null);
++
++        $exceptions->render(fn (AccessDeniedHttpException $e, Request $request) => $request->is('api/*')
++            ? response()->json(['message' => 'Action non autorisée.'], 403)
++            : null);
++
++        $exceptions->render(fn (NotFoundHttpException $e, Request $request) => $request->is('api/*')
++            ? response()->json(['message' => 'Ressource introuvable.'], 404)
++            : null);
++
++        $exceptions->render(fn (EtudiantNonSupprimableException $e) => response()->json(['message' => $e->getMessage()], 409));
+     })->create();
+diff --git a/config/fortify.php b/config/fortify.php
+index 60fe10f..8b37d85 100644
+--- a/config/fortify.php
++++ b/config/fortify.php
+@@ -143,7 +143,8 @@
+     */
+ 
+     'features' => [
+-        Features::registration(),
++        // L'inscription publique est désactivée : les comptes sont créés par un administrateur
++        // (php artisan user:create-admin). Ne pas réactiver sans revoir les rôles par défaut.
+         Features::resetPasswords(),
+         Features::emailVerification(),
+     ],
+diff --git a/database/factories/UserFactory.php b/database/factories/UserFactory.php
+index c4ceb07..aa25ef7 100644
+--- a/database/factories/UserFactory.php
++++ b/database/factories/UserFactory.php
+@@ -2,6 +2,7 @@
+ 
+ namespace Database\Factories;
+ 
++use App\Enums\UserRole;
+ use App\Models\User;
+ use Illuminate\Database\Eloquent\Factories\Factory;
+ use Illuminate\Support\Facades\Hash;
+@@ -30,9 +31,25 @@ public function definition(): array
+             'email_verified_at' => now(),
+             'password' => static::$password ??= Hash::make('password'),
+             'remember_token' => Str::random(10),
++            'role' => UserRole::Etudiant,
+         ];
+     }
+ 
++    public function admin(): static
++    {
++        return $this->state(fn (): array => ['role' => UserRole::Admin]);
++    }
++
++    public function enseignant(): static
++    {
++        return $this->state(fn (): array => ['role' => UserRole::Enseignant]);
++    }
++
++    public function etudiant(): static
++    {
++        return $this->state(fn (): array => ['role' => UserRole::Etudiant]);
++    }
++
+     /**
+      * Indicate that the model's email address should be unverified.
+      */
+diff --git a/database/migrations/2026_11_08_100000_add_role_to_users_table.php b/database/migrations/2026_11_08_100000_add_role_to_users_table.php
+new file mode 100644
+index 0000000..a6fa01d
+--- /dev/null
++++ b/database/migrations/2026_11_08_100000_add_role_to_users_table.php
+@@ -0,0 +1,39 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * Rôle applicatif des comptes. Non destructif : les comptes existants reçoivent
++ * le rôle de moindre privilège (« etudiant ») ; aucun compte n'est promu automatiquement.
++ * Les administrateurs sont créés avec « php artisan user:create-admin ».
++ * Les valeurs sont figées ici (et non lues depuis l'enum PHP) pour que la migration reste stable.
++ */
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::table('users', function (Blueprint $table): void {
++            $table->string('role', 20)->default('etudiant');
++            $table->index('role', 'users_role_index');
++        });
++
++        if (DB::getDriverName() === 'pgsql') {
++            DB::statement("ALTER TABLE users ADD CONSTRAINT users_role_valide CHECK (role IN ('admin', 'enseignant', 'etudiant'))");
++        }
++    }
++
++    public function down(): void
++    {
++        if (DB::getDriverName() === 'pgsql') {
++            DB::statement('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_valide');
++        }
++
++        Schema::table('users', function (Blueprint $table): void {
++            $table->dropIndex('users_role_index');
++            $table->dropColumn('role');
++        });
++    }
++};
+diff --git a/resources/views/pages/auth/login.blade.php b/resources/views/pages/auth/login.blade.php
+index 50f23ee..ecd1acd 100644
+--- a/resources/views/pages/auth/login.blade.php
++++ b/resources/views/pages/auth/login.blade.php
+@@ -50,9 +50,11 @@
+             </div>
+         </form>
+ 
+-        <div class="space-x-1 text-sm text-center rtl:space-x-reverse text-zinc-600 dark:text-zinc-400">
+-            <span>{{ __('Don\'t have an account?') }}</span>
+-            <flux:link :href="route('register')" wire:navigate>{{ __('Sign up') }}</flux:link>
+-        </div>
++        @if (Route::has('register'))
++            <div class="space-x-1 text-sm text-center rtl:space-x-reverse text-zinc-600 dark:text-zinc-400">
++                <span>{{ __('Don\'t have an account?') }}</span>
++                <flux:link :href="route('register')" wire:navigate>{{ __('Sign up') }}</flux:link>
++            </div>
++        @endif
+     </div>
+ </x-layouts::auth>
+diff --git a/routes/api.php b/routes/api.php
+new file mode 100644
+index 0000000..b8bf904
+--- /dev/null
++++ b/routes/api.php
+@@ -0,0 +1,23 @@
++<?php
++
++use App\Http\Controllers\Api\EtudiantController;
++use Illuminate\Support\Facades\Route;
++
++/*
++|--------------------------------------------------------------------------
++| Services HTTP (JSON), préfixe /api
++|--------------------------------------------------------------------------
++|
++| L'authentification est celle de l'application (session, garde « web ») : le groupe
++| « web » fournit donc session et CSRF. Les routes d'administration exigent le rôle admin
++| (garde grossière) ; chaque action est en plus contrôlée par sa Policy.
++|
++*/
++
++Route::pattern('etudiant', '[0-9]+');
++
++Route::name('api.')
++    ->middleware(['web', 'auth', 'role:admin'])
++    ->group(function (): void {
++        Route::apiResource('etudiants', EtudiantController::class);
++    });
+diff --git a/tests/Feature/Auth/RegistrationTest.php b/tests/Feature/Auth/RegistrationTest.php
+index f9c6493..1513792 100644
+--- a/tests/Feature/Auth/RegistrationTest.php
++++ b/tests/Feature/Auth/RegistrationTest.php
+@@ -1,27 +1,28 @@
+ <?php
+ 
+-use Laravel\Fortify\Features;
++use App\Models\User;
+ 
+-beforeEach(function () {
+-    $this->skipUnlessFortifyHas(Features::registration());
+-});
+-
+-test('registration screen can be rendered', function () {
+-    $response = $this->get(route('register'));
++// L'inscription publique est volontairement désactivée (décision d'architecture) :
++// ces tests remplacent les anciens tests « new users can register ».
+ 
+-    $response->assertOk();
++test('registration screen is not available', function () {
++    $this->get('/register')->assertNotFound();
+ });
+ 
+-test('new users can register', function () {
+-    $response = $this->post(route('register.store'), [
++test('public users cannot create accounts through HTTP requests', function () {
++    $response = $this->post('/register', [
+         'name' => 'John Doe',
+-        'email' => 'test@example.com',
++        'email' => 'john@example.com',
+         'password' => 'password',
+         'password_confirmation' => 'password',
++        'role' => 'admin',
+     ]);
+ 
+-    $response->assertSessionHasNoErrors()
+-        ->assertRedirect(route('dashboard', absolute: false));
++    expect($response->getStatusCode())->toBeIn([404, 405]);
++    $this->assertGuest();
++    expect(User::query()->where('email', 'john@example.com')->exists())->toBeFalse();
++});
+ 
+-    $this->assertAuthenticated();
++test('login screen does not link to registration', function () {
++    $this->get(route('login'))->assertOk()->assertDontSee('Sign up');
+ });
+diff --git a/tests/Feature/Console/CreateAdminUserTest.php b/tests/Feature/Console/CreateAdminUserTest.php
+new file mode 100644
+index 0000000..508f086
+--- /dev/null
++++ b/tests/Feature/Console/CreateAdminUserTest.php
+@@ -0,0 +1,36 @@
++<?php
++
++use App\Enums\UserRole;
++use App\Models\User;
++use Illuminate\Support\Facades\Hash;
++
++it('creates an administrator with a hashed password', function (): void {
++    $this->artisan('user:create-admin', ['email' => 'Admin@Exemple.tn', '--name' => 'Admin Test'])
++        ->expectsQuestion('Mot de passe', 'Un-Mot-De-Passe-Solide-42!')
++        ->expectsQuestion('Confirmer le mot de passe', 'Un-Mot-De-Passe-Solide-42!')
++        ->assertSuccessful();
++
++    $admin = User::query()->where('email', 'admin@exemple.tn')->firstOrFail();
++
++    expect($admin->role)->toBe(UserRole::Admin)
++        ->and($admin->password)->not->toBe('Un-Mot-De-Passe-Solide-42!')
++        ->and(Hash::check('Un-Mot-De-Passe-Solide-42!', $admin->password))->toBeTrue();
++});
++
++it('refuses a mismatched password confirmation and creates nothing', function (): void {
++    $this->artisan('user:create-admin', ['email' => 'admin@exemple.tn', '--name' => 'Admin'])
++        ->expectsQuestion('Mot de passe', 'Un-Mot-De-Passe-Solide-42!')
++        ->expectsQuestion('Confirmer le mot de passe', 'autre')
++        ->assertFailed();
++
++    expect(User::query()->where('email', 'admin@exemple.tn')->exists())->toBeFalse();
++});
++
++it('refuses an e-mail that is already used', function (): void {
++    User::factory()->create(['email' => 'admin@exemple.tn']);
++
++    $this->artisan('user:create-admin', ['email' => 'admin@exemple.tn', '--name' => 'Admin'])
++        ->expectsQuestion('Mot de passe', 'Un-Mot-De-Passe-Solide-42!')
++        ->expectsQuestion('Confirmer le mot de passe', 'Un-Mot-De-Passe-Solide-42!')
++        ->assertFailed();
++});
+diff --git a/tests/Feature/Etudiant/EtudiantApiTest.php b/tests/Feature/Etudiant/EtudiantApiTest.php
+new file mode 100644
+index 0000000..f2b1bda
+--- /dev/null
++++ b/tests/Feature/Etudiant/EtudiantApiTest.php
+@@ -0,0 +1,313 @@
++<?php
++
++use App\Models\Classe;
++use App\Models\Etudiant;
++use App\Models\Note;
++use App\Models\User;
++use Illuminate\Support\Facades\DB;
++
++beforeEach(function (): void {
++    $this->admin = User::factory()->admin()->create();
++    $this->actingAs($this->admin);
++});
++
++function donneesEtudiantValides(array $surcharge = []): array
++{
++    return array_merge([
++        'nom' => 'Ben Ali',
++        'prenom' => 'Sami',
++        'email' => 'sami.benali@etudiant.exemple.tn',
++        'classe_id' => Classe::factory()->create()->id,
++    ], $surcharge);
++}
++
++// ---------------------------------------------------------------- Liste
++
++it('lists students with pagination and class information', function (): void {
++    $classe = Classe::factory()->create();
++    Etudiant::factory()->count(20)->for($classe)->create();
++
++    $this->getJson(route('api.etudiants.index', ['per_page' => 5]))
++        ->assertOk()
++        ->assertJsonCount(5, 'data')
++        ->assertJsonPath('meta.total', 20)
++        ->assertJsonPath('meta.per_page', 5)
++        ->assertJsonStructure(['data' => [['id', 'nom', 'prenom', 'email', 'classe_id', 'classe' => ['id', 'code', 'nom', 'actif'], 'notes_count', 'created_at', 'updated_at']], 'links', 'meta']);
++});
++
++it('never exposes account or internal fields', function (): void {
++    Etudiant::factory()->create();
++
++    $this->getJson(route('api.etudiants.index'))
++        ->assertOk()
++        ->assertJsonMissingPath('data.0.password')
++        ->assertJsonMissingPath('data.0.user')
++        ->assertJsonMissingPath('data.0.role');
++});
++
++it('searches by surname, first name, email, full name and class code', function (): void {
++    $classe = Classe::factory()->create(['code' => 'ZZ-CLASSE-9']);
++    $cible = Etudiant::factory()->for($classe)->create(['nom' => 'Zouaoui', 'prenom' => 'Karima', 'email' => 'k.zouaoui@exemple.tn']);
++    Etudiant::factory()->count(3)->create();
++
++    foreach (['zouaoui', 'KARIMA', 'k.zouaoui@', 'karima zouaoui', 'zouaoui karima', 'zz-classe'] as $terme) {
++        $this->getJson(route('api.etudiants.index', ['search' => $terme]))
++            ->assertOk()
++            ->assertJsonCount(1, 'data')
++            ->assertJsonPath('data.0.id', $cible->id);
++    }
++});
++
++it('treats LIKE wildcards in the search term literally', function (): void {
++    Etudiant::factory()->count(3)->create();
++
++    $this->getJson(route('api.etudiants.index', ['search' => '%']))
++        ->assertOk()
++        ->assertJsonCount(0, 'data');
++});
++
++it('filters by class', function (): void {
++    $a = Classe::factory()->create();
++    $b = Classe::factory()->create();
++    Etudiant::factory()->count(2)->for($a)->create();
++    Etudiant::factory()->count(3)->for($b)->create();
++
++    $this->getJson(route('api.etudiants.index', ['classe_id' => $b->id]))
++        ->assertOk()
++        ->assertJsonCount(3, 'data')
++        ->assertJsonPath('meta.total', 3);
++});
++
++it('sorts by an allowed field in both directions', function (): void {
++    $classe = Classe::factory()->create();
++    foreach (['Charfi', 'Abid', 'Bouaziz'] as $nom) {
++        Etudiant::factory()->for($classe)->create(['nom' => $nom]);
++    }
++
++    $this->getJson(route('api.etudiants.index', ['sort_by' => 'nom', 'sort_dir' => 'asc']))
++        ->assertJsonPath('data.*.nom', ['Abid', 'Bouaziz', 'Charfi']);
++
++    $this->getJson(route('api.etudiants.index', ['sort_by' => 'nom', 'sort_dir' => 'desc']))
++        ->assertJsonPath('data.*.nom', ['Charfi', 'Bouaziz', 'Abid']);
++});
++
++it('rejects invalid sort, direction, pagination and class filter', function (array $query, string $champ): void {
++    $this->getJson(route('api.etudiants.index', $query))
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors($champ);
++})->with([
++    'tri non autorisé (injection)' => [['sort_by' => 'password; drop table etudiants'], 'sort_by'],
++    'tri sur une colonne interne' => [['sort_by' => 'updated_at'], 'sort_by'],
++    'sens invalide' => [['sort_dir' => 'sideways'], 'sort_dir'],
++    'per_page trop grand' => [['per_page' => 1000], 'per_page'],
++    'per_page nul' => [['per_page' => 0], 'per_page'],
++    'classe inexistante' => [['classe_id' => 999999], 'classe_id'],
++]);
++
++it('does not run extra queries per student (no N+1)', function (): void {
++    $compter = function (): int {
++        DB::flushQueryLog();
++        DB::enableQueryLog();
++        $this->getJson(route('api.etudiants.index', ['per_page' => 50]))->assertOk();
++
++        return count(DB::getQueryLog());
++    };
++
++    Etudiant::factory()->count(2)->create();
++    $avec2 = $compter();
++
++    Etudiant::factory()->count(20)->create();
++    $avec22 = $compter();
++
++    expect($avec22)->toBe($avec2);
++});
++
++// ---------------------------------------------------------------- Détail
++
++it('shows a student with class and notes count', function (): void {
++    $etudiant = Etudiant::factory()->create();
++    Note::factory()->count(2)->for($etudiant)->create();
++
++    $this->getJson(route('api.etudiants.show', $etudiant))
++        ->assertOk()
++        ->assertJsonPath('data.id', $etudiant->id)
++        ->assertJsonPath('data.email', $etudiant->email)
++        ->assertJsonPath('data.classe.id', $etudiant->classe_id)
++        ->assertJsonPath('data.notes_count', 2);
++});
++
++it('returns 404 for an unknown or malformed student id without internal details', function (string $id): void {
++    $this->getJson("/api/etudiants/{$id}")
++        ->assertNotFound()
++        ->assertExactJson(['message' => 'Ressource introuvable.']);
++})->with(['999999', 'abc']);
++
++// ---------------------------------------------------------------- Création
++
++it('creates a student', function (): void {
++    $donnees = donneesEtudiantValides();
++
++    $this->postJson(route('api.etudiants.store'), $donnees)
++        ->assertCreated()
++        ->assertJsonPath('data.nom', 'Ben Ali')
++        ->assertJsonPath('data.classe.id', $donnees['classe_id']);
++
++    $this->assertDatabaseHas('etudiants', ['email' => 'sami.benali@etudiant.exemple.tn', 'classe_id' => $donnees['classe_id']]);
++});
++
++it('normalises the e-mail to lower case and does not create any user account', function (): void {
++    $utilisateurs = User::query()->count();
++
++    $this->postJson(route('api.etudiants.store'), donneesEtudiantValides(['email' => '  Sami.BenAli@Etudiant.Exemple.TN ']))
++        ->assertCreated()
++        ->assertJsonPath('data.email', 'sami.benali@etudiant.exemple.tn');
++
++    expect(User::query()->count())->toBe($utilisateurs);
++});
++
++it('rejects invalid student data', function (array $surcharge, string $champ): void {
++    $avant = Etudiant::query()->count();
++
++    $this->postJson(route('api.etudiants.store'), donneesEtudiantValides($surcharge))
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors($champ);
++
++    expect(Etudiant::query()->count())->toBe($avant);
++})->with([
++    'nom vide' => [['nom' => ''], 'nom'],
++    'nom espaces' => [['nom' => '   '], 'nom'],
++    'prénom absent' => [['prenom' => null], 'prenom'],
++    'email invalide' => [['email' => 'abc'], 'email'],
++    'email absent' => [['email' => null], 'email'],
++    'email trop long' => [['email' => str_repeat('a', 250).'@x.tn'], 'email'],
++    'classe absente' => [['classe_id' => null], 'classe_id'],
++    'classe inexistante' => [['classe_id' => 999999], 'classe_id'],
++    'classe non numérique' => [['classe_id' => 'abc'], 'classe_id'],
++    'rôle fourni' => [['role' => 'admin'], 'role'],
++    'user_id fourni' => [['user_id' => 1], 'user_id'],
++    'id fourni' => [['id' => 5], 'id'],
++]);
++
++it('rejects an inactive class', function (): void {
++    $inactive = Classe::factory()->inactive()->create();
++
++    $this->postJson(route('api.etudiants.store'), donneesEtudiantValides(['classe_id' => $inactive->id]))
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors('classe_id');
++});
++
++it('rejects duplicate e-mails regardless of case', function (string $email): void {
++    Etudiant::factory()->create(['email' => 'doublon@exemple.tn']);
++
++    $this->postJson(route('api.etudiants.store'), donneesEtudiantValides(['email' => $email]))
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors('email');
++
++    expect(Etudiant::query()->where('email', 'ilike', 'doublon@exemple.tn')->count())->toBe(1);
++})->with(['doublon@exemple.tn', 'DOUBLON@Exemple.TN']);
++
++// ---------------------------------------------------------------- Modification
++
++it('updates a student with PUT', function (): void {
++    $etudiant = Etudiant::factory()->create();
++    $donnees = donneesEtudiantValides(['nom' => 'Nouveau', 'email' => 'nouveau@exemple.tn']);
++
++    $this->putJson(route('api.etudiants.update', $etudiant), $donnees)
++        ->assertOk()
++        ->assertJsonPath('data.nom', 'Nouveau');
++
++    $this->assertDatabaseHas('etudiants', ['id' => $etudiant->id, 'email' => 'nouveau@exemple.tn', 'classe_id' => $donnees['classe_id']]);
++});
++
++it('requires every field with PUT', function (): void {
++    $etudiant = Etudiant::factory()->create();
++
++    $this->putJson(route('api.etudiants.update', $etudiant), ['nom' => 'Seul'])
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors(['prenom', 'email', 'classe_id']);
++});
++
++it('updates only the provided fields with PATCH', function (): void {
++    $etudiant = Etudiant::factory()->create(['nom' => 'Avant']);
++
++    $this->patchJson(route('api.etudiants.update', $etudiant), ['prenom' => 'Apres'])
++        ->assertOk()
++        ->assertJsonPath('data.prenom', 'Apres')
++        ->assertJsonPath('data.nom', 'Avant');
++
++    expect($etudiant->fresh())->nom->toBe('Avant')->email->toBe($etudiant->email);
++});
++
++it('lets a student keep their own e-mail but not take another one', function (): void {
++    $etudiant = Etudiant::factory()->create(['email' => 'moi@exemple.tn']);
++    $autre = Etudiant::factory()->create(['email' => 'autre@exemple.tn']);
++
++    $this->patchJson(route('api.etudiants.update', $etudiant), ['email' => 'MOI@exemple.tn', 'nom' => 'Maj'])
++        ->assertOk();
++
++    $this->patchJson(route('api.etudiants.update', $etudiant), ['email' => 'autre@exemple.tn'])
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors('email');
++
++    expect($autre->fresh()->email)->toBe('autre@exemple.tn');
++});
++
++it('reassigns a student to another valid class and rejects unknown classes', function (): void {
++    $etudiant = Etudiant::factory()->create();
++    $cible = Classe::factory()->create();
++
++    $this->patchJson(route('api.etudiants.update', $etudiant), ['classe_id' => $cible->id])
++        ->assertOk()
++        ->assertJsonPath('data.classe.id', $cible->id);
++
++    $this->patchJson(route('api.etudiants.update', $etudiant), ['classe_id' => 999999])
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors('classe_id');
++
++    expect($etudiant->fresh()->classe_id)->toBe($cible->id);
++});
++
++it('keeps the current class even if it has since been deactivated', function (): void {
++    $etudiant = Etudiant::factory()->for(Classe::factory()->inactive())->create();
++
++    $this->patchJson(route('api.etudiants.update', $etudiant), ['nom' => 'Nouveau nom'])->assertOk();
++    $this->patchJson(route('api.etudiants.update', $etudiant), ['classe_id' => $etudiant->classe_id])->assertOk();
++});
++
++it('refuses to modify protected fields on update', function (string $champ, mixed $valeur): void {
++    $etudiant = Etudiant::factory()->create();
++
++    $this->patchJson(route('api.etudiants.update', $etudiant), [$champ => $valeur])
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors($champ);
++})->with([['role', 'admin'], ['user_id', 1], ['id', 999]]);
++
++it('returns 404 when updating or deleting an unknown student', function (): void {
++    $this->putJson(route('api.etudiants.update', 999999), donneesEtudiantValides())->assertNotFound();
++    $this->patchJson(route('api.etudiants.update', 999999), ['nom' => 'X'])->assertNotFound();
++    $this->deleteJson(route('api.etudiants.destroy', 999999))->assertNotFound();
++});
++
++// ---------------------------------------------------------------- Suppression
++
++it('deletes a student without grades', function (): void {
++    $etudiant = Etudiant::factory()->create();
++    $autre = Etudiant::factory()->create();
++
++    $this->deleteJson(route('api.etudiants.destroy', $etudiant))->assertNoContent();
++
++    $this->assertDatabaseMissing('etudiants', ['id' => $etudiant->id]);
++    $this->assertDatabaseHas('etudiants', ['id' => $autre->id]);
++});
++
++it('refuses with 409 to delete a student who has grades and keeps all records', function (): void {
++    $etudiant = Etudiant::factory()->create();
++    Note::factory()->count(3)->for($etudiant)->create();
++
++    $this->deleteJson(route('api.etudiants.destroy', $etudiant))
++        ->assertConflict()
++        ->assertJsonStructure(['message']);
++
++    $this->assertDatabaseHas('etudiants', ['id' => $etudiant->id]);
++    expect(Note::query()->where('etudiant_id', $etudiant->id)->count())->toBe(3);
++});
+diff --git a/tests/Feature/Etudiant/EtudiantAuthorizationTest.php b/tests/Feature/Etudiant/EtudiantAuthorizationTest.php
+new file mode 100644
+index 0000000..0c6e939
+--- /dev/null
++++ b/tests/Feature/Etudiant/EtudiantAuthorizationTest.php
+@@ -0,0 +1,141 @@
++<?php
++
++use App\Enums\UserRole;
++use App\Models\Classe;
++use App\Models\Etudiant;
++use App\Models\Note;
++use App\Models\User;
++use Illuminate\Support\Facades\DB;
++
++/**
++ * Chaque route d'administration est appelée directement en HTTP (sans interface),
++ * comme le ferait un client malveillant.
++ *
++ * @return array<string, array{0: string, 1: string, 2: array<string, mixed>}>
++ */
++function appelsEtudiants(Etudiant $cible): array
++{
++    $classe = Classe::factory()->create();
++
++    return [
++        'GET liste' => ['getJson', '/api/etudiants', []],
++        'GET détail' => ['getJson', "/api/etudiants/{$cible->id}", []],
++        'GET détail inexistant' => ['getJson', '/api/etudiants/999999', []],
++        'POST création' => ['postJson', '/api/etudiants', ['nom' => 'A', 'prenom' => 'B', 'email' => 'pirate@exemple.tn', 'classe_id' => $classe->id]],
++        'POST avec rôle admin' => ['postJson', '/api/etudiants', ['nom' => 'A', 'prenom' => 'B', 'email' => 'pirate2@exemple.tn', 'classe_id' => $classe->id, 'role' => 'admin']],
++        'PUT' => ['putJson', "/api/etudiants/{$cible->id}", ['nom' => 'Piraté', 'prenom' => 'X', 'email' => 'x@exemple.tn', 'classe_id' => $classe->id]],
++        'PATCH' => ['patchJson', "/api/etudiants/{$cible->id}", ['nom' => 'Piraté']],
++        'PATCH inexistant' => ['patchJson', '/api/etudiants/999999', ['nom' => 'Piraté']],
++        'DELETE' => ['deleteJson', "/api/etudiants/{$cible->id}", []],
++        'DELETE inexistant' => ['deleteJson', '/api/etudiants/999999', []],
++    ];
++}
++
++it('rejects unauthenticated requests with 401 on every endpoint', function (): void {
++    $cible = Etudiant::factory()->create(['nom' => 'Intact']);
++
++    foreach (appelsEtudiants($cible) as $libelle => [$methode, $url, $donnees]) {
++        $this->{$methode}($url, $donnees)->assertUnauthorized();
++    }
++
++    expect($cible->fresh()->nom)->toBe('Intact');
++});
++
++it('forbids non-admin roles on every endpoint and changes nothing', function (UserRole $role): void {
++    $cible = Etudiant::factory()->create(['nom' => 'Intact']);
++    Note::factory()->for($cible)->create();
++    $avant = Etudiant::query()->count();
++
++    $this->actingAs(User::factory()->create(['role' => $role]));
++
++    foreach (appelsEtudiants($cible) as $libelle => [$methode, $url, $donnees]) {
++        $this->{$methode}($url, $donnees)->assertForbidden();
++    }
++
++    expect($cible->fresh()->nom)->toBe('Intact')
++        ->and(Etudiant::query()->count())->toBe($avant)
++        ->and(Etudiant::query()->where('email', 'like', 'pirate%')->exists())->toBeFalse();
++})->with([UserRole::Etudiant, UserRole::Enseignant]);
++
++it('does not let a student modify their own student record', function (): void {
++    $compte = User::factory()->etudiant()->create(['email' => 'moi@exemple.tn']);
++    $monDossier = Etudiant::factory()->create(['email' => 'moi@exemple.tn', 'nom' => 'Origine']);
++
++    $this->actingAs($compte)
++        ->patchJson(route('api.etudiants.update', $monDossier), ['nom' => 'Modifié'])
++        ->assertForbidden();
++
++    expect($monDossier->fresh()->nom)->toBe('Origine');
++});
++
++it('does not let a student modify another student record', function (): void {
++    $compte = User::factory()->etudiant()->create();
++    $autre = Etudiant::factory()->create(['nom' => 'Origine']);
++
++    $this->actingAs($compte)
++        ->putJson(route('api.etudiants.update', $autre), ['nom' => 'X', 'prenom' => 'Y', 'email' => 'z@exemple.tn', 'classe_id' => $autre->classe_id])
++        ->assertForbidden();
++
++    expect($autre->fresh()->nom)->toBe('Origine');
++});
++
++it('keeps error responses free of internal details', function (): void {
++    $this->actingAs(User::factory()->enseignant()->create())
++        ->getJson('/api/etudiants')
++        ->assertForbidden()
++        ->assertExactJson(['message' => 'Action non autorisée.']);
++
++    auth()->logout();
++
++    $this->getJson('/api/etudiants')
++        ->assertUnauthorized()
++        ->assertExactJson(['message' => 'Authentification requise.']);
++});
++
++it('enforces the policy independently of the route middleware', function (): void {
++    $etudiant = Etudiant::factory()->create();
++    $admin = User::factory()->admin()->create();
++    $enseignant = User::factory()->enseignant()->create();
++
++    expect($admin->can('viewAny', Etudiant::class))->toBeTrue()
++        ->and($admin->can('view', $etudiant))->toBeTrue()
++        ->and($admin->can('create', Etudiant::class))->toBeTrue()
++        ->and($admin->can('update', $etudiant))->toBeTrue()
++        ->and($admin->can('delete', $etudiant))->toBeTrue()
++        ->and($enseignant->can('viewAny', Etudiant::class))->toBeFalse()
++        ->and($enseignant->can('view', $etudiant))->toBeFalse()
++        ->and($enseignant->can('create', Etudiant::class))->toBeFalse()
++        ->and($enseignant->can('update', $etudiant))->toBeFalse()
++        ->and($enseignant->can('delete', $etudiant))->toBeFalse();
++});
++
++// ---------------------------------------------------------------- Rôles
++
++it('gives new users the least-privileged role', function (): void {
++    $user = User::query()->create(['name' => 'N', 'email' => 'n@exemple.tn', 'password' => 'Mot-de-passe-1!']);
++
++    expect($user->refresh()->role)->toBe(UserRole::Etudiant);
++});
++
++it('ignores a role submitted through mass assignment', function (): void {
++    $user = User::query()->create(['name' => 'N', 'email' => 'n@exemple.tn', 'password' => 'Mot-de-passe-1!', 'role' => 'admin']);
++
++    expect((new User)->isFillable('role'))->toBeFalse()
++        ->and($user->refresh()->role)->toBe(UserRole::Etudiant)
++        ->and($user->isAdmin())->toBeFalse();
++});
++
++it('does not let users change their own role through profile updates', function (): void {
++    $user = User::factory()->etudiant()->create();
++
++    $user->update(['name' => 'Nouveau nom', 'role' => 'admin']);
++
++    expect($user->refresh()->role)->toBe(UserRole::Etudiant)->and($user->name)->toBe('Nouveau nom');
++});
++
++it('rejects roles outside the enum at database level', function (): void {
++    $user = User::factory()->create();
++
++    expect(fn () => DB::table('users')->where('id', $user->id)->update(['role' => 'superadmin']))
++        ->toThrow(Illuminate\Database\QueryException::class);
++});
+diff --git a/tests/Feature/Etudiant/EtudiantIntegrityTest.php b/tests/Feature/Etudiant/EtudiantIntegrityTest.php
+new file mode 100644
+index 0000000..e2664da
+--- /dev/null
++++ b/tests/Feature/Etudiant/EtudiantIntegrityTest.php
+@@ -0,0 +1,82 @@
++<?php
++
++use App\Enums\TypeNote;
++use App\Models\Classe;
++use App\Models\Etudiant;
++use App\Models\Matiere;
++use App\Models\Note;
++use App\Models\User;
++use Illuminate\Database\QueryException;
++use Illuminate\Support\Facades\DB;
++
++beforeEach(function (): void {
++    $this->actingAs(User::factory()->admin()->create());
++});
++
++it('does not create any record when validation fails', function (): void {
++    $etudiants = Etudiant::query()->count();
++    $utilisateurs = User::query()->count();
++
++    $this->postJson(route('api.etudiants.store'), ['nom' => 'Seul'])->assertUnprocessable();
++
++    expect(Etudiant::query()->count())->toBe($etudiants)
++        ->and(User::query()->count())->toBe($utilisateurs);
++});
++
++it('leaves the record untouched when an update is rejected', function (): void {
++    $etudiant = Etudiant::factory()->create(['nom' => 'Origine']);
++    $autre = Etudiant::factory()->create(['email' => 'pris@exemple.tn']);
++
++    $this->patchJson(route('api.etudiants.update', $etudiant), ['nom' => 'Changé', 'email' => 'pris@exemple.tn'])
++        ->assertUnprocessable();
++
++    expect($etudiant->fresh()->nom)->toBe('Origine');
++});
++
++it('does not modify unrelated students, classes or users when updating', function (): void {
++    $etudiant = Etudiant::factory()->create();
++    $autre = Etudiant::factory()->create();
++    $classe = Classe::factory()->create();
++    $utilisateurs = User::query()->get()->map->only(['id', 'name', 'email', 'role'])->all();
++    $autreAvant = $autre->fresh()->toArray();
++
++    $this->patchJson(route('api.etudiants.update', $etudiant), ['classe_id' => $classe->id, 'nom' => 'Seul changé'])->assertOk();
++
++    expect($autre->fresh()->toArray())->toBe($autreAvant)
++        ->and(User::query()->get()->map->only(['id', 'name', 'email', 'role'])->all())->toBe($utilisateurs);
++});
++
++it('never deletes grades when a deletion is refused', function (): void {
++    $etudiant = Etudiant::factory()->create();
++    $note = Note::factory()->for($etudiant)->create(['valeur' => 13.5]);
++    $matieres = Matiere::query()->count();
++
++    $this->deleteJson(route('api.etudiants.destroy', $etudiant))->assertConflict();
++
++    expect(Etudiant::query()->whereKey($etudiant->id)->exists())->toBeTrue()
++        ->and(Note::query()->whereKey($note->id)->exists())->toBeTrue()
++        ->and(Matiere::query()->count())->toBe($matieres);
++});
++
++it('lets the database foreign keys act as the last safeguard against deleting graded students', function (): void {
++    $avecNote = Etudiant::factory()->create();
++    Note::factory()->for($avecNote)->create();
++
++    expect(fn () => DB::table('etudiants')->where('id', $avecNote->id)->delete())->toThrow(QueryException::class);
++    expect(Etudiant::query()->whereKey($avecNote->id)->exists())->toBeTrue();
++});
++
++it('keeps the TypeNote enum consistent with the notes.type CHECK constraint', function (): void {
++    foreach (TypeNote::cases() as $type) {
++        Note::factory()->create(['type' => $type]);
++    }
++
++    expect(Note::query()->count())->toBe(count(TypeNote::cases()));
++
++    expect(fn () => DB::table('notes')->insert([
++        'etudiant_id' => Etudiant::factory()->create()->id,
++        'matiere_id' => Matiere::factory()->create()->id,
++        'valeur' => 10,
++        'type' => 'ORAL',
++    ]))->toThrow(QueryException::class);
++});
+diff --git a/tests/Unit/TypeNoteTest.php b/tests/Unit/TypeNoteTest.php
+new file mode 100644
+index 0000000..7c86a4c
+--- /dev/null
++++ b/tests/Unit/TypeNoteTest.php
+@@ -0,0 +1,16 @@
++<?php
++
++use App\Enums\TypeNote;
++
++it('exposes the values allowed by the notes.type CHECK constraint', function (): void {
++    expect(TypeNote::values())->toBe(['DS', 'EXAMEN', 'TP']);
++});
++
++it('normalises user input case-insensitively', function (): void {
++    expect(TypeNote::fromInput(' ds '))->toBe(TypeNote::DS)
++        ->and(TypeNote::fromInput('Examen'))->toBe(TypeNote::EXAMEN)
++        ->and(TypeNote::fromInput('tp'))->toBe(TypeNote::TP)
++        ->and(TypeNote::fromInput('oral'))->toBeNull()
++        ->and(TypeNote::fromInput(null))->toBeNull()
++        ->and(TypeNote::fromInput(12))->toBeNull();
++});
