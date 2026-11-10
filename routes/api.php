@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\EtudiantController;
+use App\Http\Controllers\Api\MatiereController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -15,9 +16,11 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::pattern('etudiant', '[0-9]+');
+Route::pattern('matiere', '[0-9]+');
 
 Route::name('api.')
     ->middleware(['web', 'auth', 'role:admin'])
     ->group(function (): void {
         Route::apiResource('etudiants', EtudiantController::class);
+        Route::apiResource('matieres', MatiereController::class)->parameters(['matieres' => 'matiere']);
     });

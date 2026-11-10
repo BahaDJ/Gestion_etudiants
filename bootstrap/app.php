@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\EtudiantNonSupprimableException;
+use App\Exceptions\MatiereNonSupprimableException;
 use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -51,4 +52,6 @@ return Application::configure(basePath: dirname(__DIR__))
             : null);
 
         $exceptions->render(fn (EtudiantNonSupprimableException $e) => response()->json(['message' => $e->getMessage()], 409));
+
+        $exceptions->render(fn (MatiereNonSupprimableException $e) => response()->json(['message' => $e->getMessage()], 409));
     })->create();
