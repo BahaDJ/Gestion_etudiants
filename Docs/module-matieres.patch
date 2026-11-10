@@ -1,0 +1,1385 @@
+diff --git a/app/Exceptions/MatiereNonSupprimableException.php b/app/Exceptions/MatiereNonSupprimableException.php
+new file mode 100644
+index 0000000..cd177c9
+--- /dev/null
++++ b/app/Exceptions/MatiereNonSupprimableException.php
+@@ -0,0 +1,25 @@
++<?php
++
++namespace App\Exceptions;
++
++use RuntimeException;
++
++/**
++ * Suppression refusée : la matière est référencée par des notes.
++ * Rendue en HTTP 409 (voir bootstrap/app.php).
++ */
++class MatiereNonSupprimableException extends RuntimeException
++{
++    public static function parceQuElleADesNotes(int $nombreDeNotes): self
++    {
++        return new self(
++            "Impossible de supprimer cette matière : {$nombreDeNotes} note(s) lui sont rattachée(s). "
++            .'Les notes doivent être traitées avant la suppression de la matière.'
++        );
++    }
++
++    public static function parceQueDesDonneesLaReferencent(): self
++    {
++        return new self('Impossible de supprimer cette matière : des données académiques la référencent.');
++    }
++}
+diff --git a/app/Http/Controllers/Api/MatiereController.php b/app/Http/Controllers/Api/MatiereController.php
+new file mode 100644
+index 0000000..f9080ff
+--- /dev/null
++++ b/app/Http/Controllers/Api/MatiereController.php
+@@ -0,0 +1,56 @@
++<?php
++
++namespace App\Http\Controllers\Api;
++
++use App\Http\Controllers\Controller;
++use App\Http\Requests\IndexMatiereRequest;
++use App\Http\Requests\StoreMatiereRequest;
++use App\Http\Requests\UpdateMatiereRequest;
++use App\Http\Resources\MatiereResource;
++use App\Models\Matiere;
++use App\Services\MatiereService;
++use Illuminate\Http\JsonResponse;
++use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
++use Illuminate\Support\Facades\Gate;
++
++/**
++ * Contrôleur fin : l'autorisation est portée par MatierePolicy (Form Requests ou Gate),
++ * la logique métier par MatiereService.
++ */
++class MatiereController extends Controller
++{
++    public function __construct(private readonly MatiereService $matieres) {}
++
++    public function index(IndexMatiereRequest $request): AnonymousResourceCollection
++    {
++        return MatiereResource::collection($this->matieres->paginer($request->validated()));
++    }
++
++    public function store(StoreMatiereRequest $request): JsonResponse
++    {
++        $matiere = $this->matieres->creer($request->validated());
++
++        return (new MatiereResource($matiere))->response()->setStatusCode(201);
++    }
++
++    public function show(Matiere $matiere): MatiereResource
++    {
++        Gate::authorize('view', $matiere);
++
++        return new MatiereResource($this->matieres->charger($matiere));
++    }
++
++    public function update(UpdateMatiereRequest $request, Matiere $matiere): MatiereResource
++    {
++        return new MatiereResource($this->matieres->modifier($matiere, $request->validated()));
++    }
++
++    public function destroy(Matiere $matiere): JsonResponse
++    {
++        Gate::authorize('delete', $matiere);
++
++        $this->matieres->supprimer($matiere);
++
++        return response()->json(null, 204);
++    }
++}
+diff --git a/app/Http/Requests/IndexMatiereRequest.php b/app/Http/Requests/IndexMatiereRequest.php
+new file mode 100644
+index 0000000..83ea5df
+--- /dev/null
++++ b/app/Http/Requests/IndexMatiereRequest.php
+@@ -0,0 +1,33 @@
++<?php
++
++namespace App\Http\Requests;
++
++use App\Models\Matiere;
++use Illuminate\Foundation\Http\FormRequest;
++use Illuminate\Validation\Rule;
++
++class IndexMatiereRequest extends FormRequest
++{
++    /** Champs de tri explicitement autorisés. */
++    public const TRIS_AUTORISES = ['id', 'intitule', 'coefficient', 'enseignant_id', 'created_at'];
++
++    public function authorize(): bool
++    {
++        return $this->user()?->can('viewAny', Matiere::class) ?? false;
++    }
++
++    /**
++     * @return array<string, array<int, mixed>>
++     */
++    public function rules(): array
++    {
++        return [
++            'search' => ['sometimes', 'nullable', 'string', 'max:100'],
++            'enseignant_id' => ['bail', 'sometimes', 'nullable', 'integer', 'exists:enseignants,id'],
++            'sort_by' => ['sometimes', 'string', Rule::in(self::TRIS_AUTORISES)],
++            'sort_dir' => ['sometimes', 'string', Rule::in(['asc', 'desc'])],
++            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
++            'page' => ['sometimes', 'integer', 'min:1'],
++        ];
++    }
++}
+diff --git a/app/Http/Requests/StoreMatiereRequest.php b/app/Http/Requests/StoreMatiereRequest.php
+new file mode 100644
+index 0000000..cf0d955
+--- /dev/null
++++ b/app/Http/Requests/StoreMatiereRequest.php
+@@ -0,0 +1,120 @@
++<?php
++
++namespace App\Http\Requests;
++
++use App\Models\Matiere;
++use Closure;
++use Illuminate\Foundation\Http\FormRequest;
++use Illuminate\Validation\Rule;
++
++class StoreMatiereRequest extends FormRequest
++{
++    /** Colonne varchar(150). */
++    public const INTITULE_MAX_LENGTH = 150;
++
++    /** Colonne numeric(4,2) : 99,99 au maximum, deux décimales au plus. */
++    public const COEFFICIENT_MAX = 99.99;
++
++    /** Champs que le client n'a jamais le droit de fournir. */
++    public const CHAMPS_PROTEGES = ['id', 'created_at', 'updated_at', 'notes_count', 'enseignant'];
++
++    public function authorize(): bool
++    {
++        return $this->user()?->can('create', Matiere::class) ?? false;
++    }
++
++    /**
++     * Intitulé normalisé : espaces de début/fin supprimés, espaces internes réduits à un seul.
++     * Une chaîne uniquement composée d'espaces devient vide et échoue donc à « required ».
++     */
++    protected function prepareForValidation(): void
++    {
++        if (is_string($this->input('intitule'))) {
++            $this->merge(['intitule' => $this->normaliserIntitule($this->input('intitule'))]);
++        }
++    }
++
++    /**
++     * @return array<string, array<int, mixed>>
++     */
++    public function rules(): array
++    {
++        return [
++            'intitule' => ['bail', 'required', 'string', 'max:'.self::INTITULE_MAX_LENGTH, $this->intituleUnique(null)],
++            'coefficient' => $this->reglesCoefficient(['required']),
++            'enseignant_id' => ['bail', 'required', 'integer', Rule::exists('enseignants', 'id')->where('actif', true)],
++        ] + $this->reglesChampsProteges();
++    }
++
++    /**
++     * @return array<string, string>
++     */
++    public function messages(): array
++    {
++        return self::messagesCommuns();
++    }
++
++    /**
++     * @return array<string, string>
++     */
++    public static function messagesCommuns(): array
++    {
++        $messages = [
++            'intitule.required' => 'L\'intitulé de la matière est obligatoire.',
++            'intitule.max' => 'L\'intitulé ne peut pas dépasser '.self::INTITULE_MAX_LENGTH.' caractères.',
++            'coefficient.required' => 'Le coefficient est obligatoire.',
++            'coefficient.numeric' => 'Le coefficient doit être un nombre.',
++            'coefficient.decimal' => 'Le coefficient ne peut pas avoir plus de deux décimales.',
++            'coefficient.gt' => 'Le coefficient doit être strictement supérieur à 0.',
++            'coefficient.max' => 'Le coefficient ne peut pas dépasser '.self::COEFFICIENT_MAX.'.',
++            'enseignant_id.required' => 'L\'enseignant est obligatoire.',
++            'enseignant_id.exists' => 'L\'enseignant sélectionné n\'existe pas ou est inactif.',
++        ];
++
++        foreach (self::CHAMPS_PROTEGES as $champ) {
++            $messages["{$champ}.prohibited"] = 'Ce champ ne peut pas être fourni.';
++        }
++
++        return $messages;
++    }
++
++    /**
++     * @param  list<string>  $presence  Règles de présence (« required », ou « sometimes » + « required » pour PATCH).
++     * @return array<int, mixed>
++     */
++    protected function reglesCoefficient(array $presence): array
++    {
++        return ['bail', ...$presence, 'numeric', 'decimal:0,2', 'gt:0', 'max:'.self::COEFFICIENT_MAX];
++    }
++
++    /**
++     * @return array<string, array<int, string>>
++     */
++    protected function reglesChampsProteges(): array
++    {
++        return array_fill_keys(self::CHAMPS_PROTEGES, ['prohibited']);
++    }
++
++    /**
++     * L'index d'unicité de la base ignore la casse (lower(intitule)) : la règle fait de même.
++     * L'index reste le garde-fou final en cas de requêtes concurrentes (voir MatiereService).
++     */
++    protected function intituleUnique(?int $ignoreId): Closure
++    {
++        return function (string $attribute, mixed $value, Closure $fail) use ($ignoreId): void {
++            $existe = Matiere::query()
++                ->whereRaw('lower(intitule) = ?', [mb_strtolower((string) $value)])
++                ->when($ignoreId !== null, fn ($query) => $query->whereKeyNot($ignoreId))
++                ->exists();
++
++            if ($existe) {
++                $fail('Une matière portant cet intitulé existe déjà.');
++            }
++        };
++    }
++
++    private function normaliserIntitule(string $intitule): string
++    {
++        return trim(preg_replace('/[\s\x{00A0}]+/u', ' ', $intitule) ?? '');
++    }
++}
+diff --git a/app/Http/Requests/UpdateMatiereRequest.php b/app/Http/Requests/UpdateMatiereRequest.php
+new file mode 100644
+index 0000000..1711c32
+--- /dev/null
++++ b/app/Http/Requests/UpdateMatiereRequest.php
+@@ -0,0 +1,53 @@
++<?php
++
++namespace App\Http\Requests;
++
++use App\Models\Matiere;
++use Illuminate\Contracts\Validation\Validator;
++use Illuminate\Validation\Rule;
++
++/**
++ * PUT : tous les champs sont requis. PATCH : mise à jour partielle (« sometimes »),
++ * avec au moins un champ modifiable ; un champ fourni à null n'écrase jamais la valeur existante.
++ */
++class UpdateMatiereRequest extends StoreMatiereRequest
++{
++    /** Champs modifiables par le client. */
++    public const CHAMPS_MODIFIABLES = ['intitule', 'coefficient', 'enseignant_id'];
++
++    public function authorize(): bool
++    {
++        $matiere = $this->route('matiere');
++
++        return $matiere instanceof Matiere
++            && ($this->user()?->can('update', $matiere) ?? false);
++    }
++
++    /**
++     * @return array<string, array<int, mixed>>
++     */
++    public function rules(): array
++    {
++        /** @var Matiere $matiere */
++        $matiere = $this->route('matiere');
++        $presence = $this->isMethod('PATCH') ? ['sometimes', 'required'] : ['required'];
++
++        return [
++            'intitule' => ['bail', ...$presence, 'string', 'max:'.self::INTITULE_MAX_LENGTH, $this->intituleUnique($matiere->getKey())],
++            'coefficient' => $this->reglesCoefficient($presence),
++            // Un enseignant devenu inactif reste accepté s'il est déjà celui de la matière.
++            'enseignant_id' => ['bail', ...$presence, 'integer', Rule::exists('enseignants', 'id')->where(
++                fn ($query) => $query->where('actif', true)->orWhere('id', $matiere->enseignant_id)
++            )],
++        ] + $this->reglesChampsProteges();
++    }
++
++    public function withValidator(Validator $validator): void
++    {
++        $validator->after(function (Validator $validator): void {
++            if ($this->isMethod('PATCH') && ! $this->hasAny(self::CHAMPS_MODIFIABLES)) {
++                $validator->errors()->add('payload', 'Au moins un champ modifiable (intitule, coefficient, enseignant_id) doit être fourni.');
++            }
++        });
++    }
++}
+diff --git a/app/Http/Resources/EnseignantResource.php b/app/Http/Resources/EnseignantResource.php
+new file mode 100644
+index 0000000..b27c67d
+--- /dev/null
++++ b/app/Http/Resources/EnseignantResource.php
+@@ -0,0 +1,29 @@
++<?php
++
++namespace App\Http\Resources;
++
++use App\Models\Enseignant;
++use Illuminate\Http\Request;
++use Illuminate\Http\Resources\Json\JsonResource;
++
++/**
++ * Structure publique d'un enseignant tel qu'il apparaît dans une matière :
++ * identité et statut uniquement (ni e-mail, ni horodatages).
++ *
++ * @mixin Enseignant
++ */
++class EnseignantResource extends JsonResource
++{
++    /**
++     * @return array<string, mixed>
++     */
++    public function toArray(Request $request): array
++    {
++        return [
++            'id' => $this->id,
++            'nom' => $this->nom,
++            'prenom' => $this->prenom,
++            'actif' => $this->actif,
++        ];
++    }
++}
+diff --git a/app/Http/Resources/MatiereResource.php b/app/Http/Resources/MatiereResource.php
+new file mode 100644
+index 0000000..27caec7
+--- /dev/null
++++ b/app/Http/Resources/MatiereResource.php
+@@ -0,0 +1,33 @@
++<?php
++
++namespace App\Http\Resources;
++
++use App\Models\Matiere;
++use Illuminate\Http\Request;
++use Illuminate\Http\Resources\Json\JsonResource;
++
++/**
++ * Structure publique d'une matière. Le coefficient est exposé comme nombre ;
++ * seul le nombre de notes est fourni (jamais les notes elles-mêmes).
++ *
++ * @mixin Matiere
++ */
++class MatiereResource extends JsonResource
++{
++    /**
++     * @return array<string, mixed>
++     */
++    public function toArray(Request $request): array
++    {
++        return [
++            'id' => $this->id,
++            'intitule' => $this->intitule,
++            'coefficient' => (float) $this->coefficient,
++            'enseignant_id' => $this->enseignant_id,
++            'enseignant' => new EnseignantResource($this->whenLoaded('enseignant')),
++            'notes_count' => $this->whenCounted('notes'),
++            'created_at' => $this->created_at?->toIso8601String(),
++            'updated_at' => $this->updated_at?->toIso8601String(),
++        ];
++    }
++}
+diff --git a/app/Policies/MatierePolicy.php b/app/Policies/MatierePolicy.php
+new file mode 100644
+index 0000000..66eff35
+--- /dev/null
++++ b/app/Policies/MatierePolicy.php
+@@ -0,0 +1,38 @@
++<?php
++
++namespace App\Policies;
++
++use App\Models\Matiere;
++use App\Models\User;
++
++/**
++ * La gestion des matières est une responsabilité exclusive des administrateurs.
++ * Un étudiant ou un enseignant authentifié n'obtient aucun droit du seul fait d'être connecté.
++ */
++class MatierePolicy
++{
++    public function viewAny(User $user): bool
++    {
++        return $user->isAdmin();
++    }
++
++    public function view(User $user, Matiere $matiere): bool
++    {
++        return $user->isAdmin();
++    }
++
++    public function create(User $user): bool
++    {
++        return $user->isAdmin();
++    }
++
++    public function update(User $user, Matiere $matiere): bool
++    {
++        return $user->isAdmin();
++    }
++
++    public function delete(User $user, Matiere $matiere): bool
++    {
++        return $user->isAdmin();
++    }
++}
+diff --git a/app/Services/MatiereService.php b/app/Services/MatiereService.php
+new file mode 100644
+index 0000000..92773a0
+--- /dev/null
++++ b/app/Services/MatiereService.php
+@@ -0,0 +1,172 @@
++<?php
++
++namespace App\Services;
++
++use App\Exceptions\MatiereNonSupprimableException;
++use App\Http\Requests\IndexMatiereRequest;
++use App\Models\Matiere;
++use Closure;
++use Illuminate\Database\Eloquent\Builder;
++use Illuminate\Database\QueryException;
++use Illuminate\Pagination\LengthAwarePaginator;
++use Illuminate\Support\Arr;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\ValidationException;
++
++/**
++ * Logique de gestion des matières (intitulé, coefficient, enseignant responsable).
++ */
++class MatiereService
++{
++    private const CHAMPS_MODIFIABLES = ['intitule', 'coefficient', 'enseignant_id'];
++
++    private const PER_PAGE_DEFAUT = 15;
++
++    /**
++     * @param  array{search?: ?string, enseignant_id?: int|string|null, sort_by?: string, sort_dir?: string, per_page?: int|string}  $filtres  Filtres déjà validés (IndexMatiereRequest).
++     * @return LengthAwarePaginator<int, Matiere>
++     */
++    public function paginer(array $filtres): LengthAwarePaginator
++    {
++        $tri = $filtres['sort_by'] ?? 'intitule';
++        // Défense en profondeur : seuls les champs explicitement autorisés peuvent servir au tri.
++        $tri = in_array($tri, IndexMatiereRequest::TRIS_AUTORISES, true) ? $tri : 'intitule';
++        $sens = ($filtres['sort_dir'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
++
++        $query = Matiere::query()
++            ->with('enseignant')
++            ->withCount('notes')
++            ->when(
++                filled($filtres['enseignant_id'] ?? null),
++                fn (Builder $query) => $query->where('enseignant_id', (int) $filtres['enseignant_id'])
++            )
++            ->when(
++                filled($filtres['search'] ?? null),
++                fn (Builder $query) => $this->appliquerRecherche($query, (string) $filtres['search'])
++            );
++
++        // Tri sur l'intitulé insensible à la casse, comme l'index d'unicité lower(intitule).
++        // $sens est borné à « asc » / « desc » ci-dessus : aucune valeur client n'est interpolée.
++        if ($tri === 'intitule') {
++            $query->orderByRaw("lower(intitule) {$sens}");
++        } else {
++            $query->orderBy($tri, $sens);
++        }
++
++        return $query
++            ->orderBy('id', $sens)
++            ->paginate((int) ($filtres['per_page'] ?? self::PER_PAGE_DEFAUT))
++            ->withQueryString();
++    }
++
++    public function charger(Matiere $matiere): Matiere
++    {
++        return $matiere->load('enseignant')->loadCount('notes');
++    }
++
++    /**
++     * @param  array<string, mixed>  $donnees
++     */
++    public function creer(array $donnees): Matiere
++    {
++        $matiere = $this->enregistrer(
++            fn (): Matiere => Matiere::query()->create(Arr::only($donnees, self::CHAMPS_MODIFIABLES))
++        );
++
++        return $this->charger($matiere);
++    }
++
++    /**
++     * Seuls les champs fournis sont modifiés : une clé absente ne devient jamais null.
++     *
++     * @param  array<string, mixed>  $donnees
++     */
++    public function modifier(Matiere $matiere, array $donnees): Matiere
++    {
++        $this->enregistrer(function () use ($matiere, $donnees): Matiere {
++            $matiere->update(Arr::only($donnees, self::CHAMPS_MODIFIABLES));
++
++            return $matiere;
++        });
++
++        return $this->charger($matiere->refresh());
++    }
++
++    /**
++     * Supprime une matière sans jamais supprimer de notes : refusé (409) si elle en possède.
++     *
++     * @throws MatiereNonSupprimableException
++     */
++    public function supprimer(Matiere $matiere): void
++    {
++        try {
++            DB::transaction(function () use ($matiere): void {
++                // Verrou : une note qui référence la matière (FK) attend la fin de la transaction,
++                // elle ne peut donc pas apparaître entre la vérification et la suppression.
++                $verrouillee = Matiere::query()->whereKey($matiere->getKey())->lockForUpdate()->firstOrFail();
++
++                $nombreDeNotes = $verrouillee->notes()->count();
++
++                if ($nombreDeNotes > 0) {
++                    throw MatiereNonSupprimableException::parceQuElleADesNotes($nombreDeNotes);
++                }
++
++                $verrouillee->delete();
++            });
++        } catch (QueryException $exception) {
++            // Filet de sécurité : violation de clé étrangère (SQLSTATE 23503) malgré la vérification.
++            if ($exception->getCode() === '23503') {
++                throw MatiereNonSupprimableException::parceQueDesDonneesLaReferencent();
++            }
++
++            throw $exception;
++        }
++    }
++
++    /**
++     * Exécute une écriture en transaction. Les validations de la Form Request ne suffisent pas face
++     * à deux requêtes simultanées : l'index lower(intitule) et les clés étrangères restent la
++     * référence, et leurs violations sont converties en erreurs de validation (422), pas en 500.
++     *
++     * @param  Closure(): Matiere  $ecriture
++     */
++    private function enregistrer(Closure $ecriture): Matiere
++    {
++        try {
++            return DB::transaction($ecriture);
++        } catch (QueryException $exception) {
++            if ($exception->getCode() === '23505') {
++                throw ValidationException::withMessages(['intitule' => ['Une matière portant cet intitulé existe déjà.']]);
++            }
++
++            if ($exception->getCode() === '23503') {
++                throw ValidationException::withMessages(['enseignant_id' => ['L\'enseignant sélectionné n\'existe pas ou est inactif.']]);
++            }
++
++            throw $exception;
++        }
++    }
++
++    /**
++     * Recherche sur l'intitulé et sur l'enseignant (nom, prénom, nom complet dans les deux ordres).
++     * Les jokers LIKE saisis par le client sont neutralisés.
++     *
++     * @param  Builder<Matiere>  $query
++     */
++    private function appliquerRecherche(Builder $query, string $terme): void
++    {
++        $motif = '%'.addcslashes(trim($terme), '%_\\').'%';
++
++        $query->where(function (Builder $groupe) use ($motif): void {
++            $groupe->where('intitule', 'ilike', $motif)
++                ->orWhereHas('enseignant', function (Builder $enseignant) use ($motif): void {
++                    $enseignant->where(function (Builder $champs) use ($motif): void {
++                        $champs->where('nom', 'ilike', $motif)
++                            ->orWhere('prenom', 'ilike', $motif)
++                            ->orWhereRaw("(prenom || ' ' || nom) ilike ?", [$motif])
++                            ->orWhereRaw("(nom || ' ' || prenom) ilike ?", [$motif]);
++                    });
++                });
++        });
++    }
++}
+diff --git a/bootstrap/app.php b/bootstrap/app.php
+index 1d004c7..58f235d 100644
+--- a/bootstrap/app.php
++++ b/bootstrap/app.php
+@@ -1,6 +1,7 @@
+ <?php
+ 
+ use App\Exceptions\EtudiantNonSupprimableException;
++use App\Exceptions\MatiereNonSupprimableException;
+ use App\Http\Middleware\EnsureUserHasRole;
+ use Illuminate\Auth\AuthenticationException;
+ use Illuminate\Foundation\Application;
+@@ -51,4 +52,6 @@
+             : null);
+ 
+         $exceptions->render(fn (EtudiantNonSupprimableException $e) => response()->json(['message' => $e->getMessage()], 409));
++
++        $exceptions->render(fn (MatiereNonSupprimableException $e) => response()->json(['message' => $e->getMessage()], 409));
+     })->create();
+diff --git a/routes/api.php b/routes/api.php
+index b8bf904..f733d40 100644
+--- a/routes/api.php
++++ b/routes/api.php
+@@ -1,6 +1,7 @@
+ <?php
+ 
+ use App\Http\Controllers\Api\EtudiantController;
++use App\Http\Controllers\Api\MatiereController;
+ use Illuminate\Support\Facades\Route;
+ 
+ /*
+@@ -15,9 +16,11 @@
+ */
+ 
+ Route::pattern('etudiant', '[0-9]+');
++Route::pattern('matiere', '[0-9]+');
+ 
+ Route::name('api.')
+     ->middleware(['web', 'auth', 'role:admin'])
+     ->group(function (): void {
+         Route::apiResource('etudiants', EtudiantController::class);
++        Route::apiResource('matieres', MatiereController::class)->parameters(['matieres' => 'matiere']);
+     });
+diff --git a/tests/Feature/Matiere/MatiereApiTest.php b/tests/Feature/Matiere/MatiereApiTest.php
+new file mode 100644
+index 0000000..189796b
+--- /dev/null
++++ b/tests/Feature/Matiere/MatiereApiTest.php
+@@ -0,0 +1,424 @@
++<?php
++
++use App\Models\Enseignant;
++use App\Models\Matiere;
++use App\Models\Note;
++use App\Models\User;
++use Illuminate\Support\Facades\DB;
++
++beforeEach(function (): void {
++    $this->admin = User::factory()->admin()->create();
++    $this->actingAs($this->admin);
++});
++
++function donneesMatiereValides(array $surcharge = []): array
++{
++    return array_merge([
++        'intitule' => 'Algorithmique avancée',
++        'coefficient' => 2.5,
++        'enseignant_id' => Enseignant::factory()->create()->id,
++    ], $surcharge);
++}
++
++// ---------------------------------------------------------------- Liste
++
++it('lists subjects with pagination and teacher information', function (): void {
++    Matiere::factory()->count(20)->create();
++
++    $this->getJson(route('api.matieres.index', ['per_page' => 5]))
++        ->assertOk()
++        ->assertJsonCount(5, 'data')
++        ->assertJsonPath('meta.total', 20)
++        ->assertJsonPath('meta.per_page', 5)
++        ->assertJsonStructure(['data' => [['id', 'intitule', 'coefficient', 'enseignant_id', 'enseignant' => ['id', 'nom', 'prenom', 'actif'], 'notes_count', 'created_at', 'updated_at']], 'links', 'meta']);
++});
++
++it('serves the requested page', function (): void {
++    Matiere::factory()->count(12)->create();
++
++    $this->getJson(route('api.matieres.index', ['per_page' => 5, 'page' => 3]))
++        ->assertOk()
++        ->assertJsonCount(2, 'data')
++        ->assertJsonPath('meta.current_page', 3);
++});
++
++it('never exposes teacher contact data or internal fields', function (): void {
++    Matiere::factory()->create();
++
++    $this->getJson(route('api.matieres.index'))
++        ->assertOk()
++        ->assertJsonMissingPath('data.0.enseignant.email')
++        ->assertJsonMissingPath('data.0.enseignant.created_at')
++        ->assertJsonMissingPath('data.0.enseignant.updated_at')
++        ->assertJsonMissingPath('data.0.notes');
++});
++
++it('searches by title, teacher surname, first name and full name, ignoring case', function (): void {
++    $enseignant = Enseignant::factory()->create(['nom' => 'Zouaoui', 'prenom' => 'Karima']);
++    $cible = Matiere::factory()->for($enseignant)->create(['intitule' => 'Thermodynamique']);
++    Matiere::factory()->count(3)->create();
++
++    foreach (['thermodyn', 'THERMODYNAMIQUE', 'zouaoui', 'KARIMA', 'karima zouaoui', 'zouaoui karima'] as $terme) {
++        $this->getJson(route('api.matieres.index', ['search' => $terme]))
++            ->assertOk()
++            ->assertJsonCount(1, 'data')
++            ->assertJsonPath('data.0.id', $cible->id);
++    }
++});
++
++it('treats LIKE wildcards in the search term literally', function (string $terme): void {
++    Matiere::factory()->count(3)->create();
++
++    $this->getJson(route('api.matieres.index', ['search' => $terme]))
++        ->assertOk()
++        ->assertJsonCount(0, 'data');
++})->with(['%', '_']);
++
++it('filters by teacher', function (): void {
++    $a = Enseignant::factory()->create();
++    $b = Enseignant::factory()->create();
++    Matiere::factory()->count(2)->for($a)->create();
++    Matiere::factory()->count(3)->for($b)->create();
++
++    $this->getJson(route('api.matieres.index', ['enseignant_id' => $b->id]))
++        ->assertOk()
++        ->assertJsonCount(3, 'data')
++        ->assertJsonPath('meta.total', 3);
++});
++
++it('combines the search and the teacher filter', function (): void {
++    $a = Enseignant::factory()->create();
++    $b = Enseignant::factory()->create();
++    Matiere::factory()->for($a)->create(['intitule' => 'Réseaux A']);
++    Matiere::factory()->for($b)->create(['intitule' => 'Réseaux B']);
++
++    $this->getJson(route('api.matieres.index', ['search' => 'réseaux', 'enseignant_id' => $b->id]))
++        ->assertOk()
++        ->assertJsonCount(1, 'data')
++        ->assertJsonPath('data.0.intitule', 'Réseaux B');
++});
++
++it('sorts by title regardless of case, in both directions', function (): void {
++    foreach (['Chimie', 'algebre', 'Biologie'] as $intitule) {
++        Matiere::factory()->create(['intitule' => $intitule]);
++    }
++
++    $this->getJson(route('api.matieres.index', ['sort_by' => 'intitule', 'sort_dir' => 'asc']))
++        ->assertJsonPath('data.*.intitule', ['algebre', 'Biologie', 'Chimie']);
++
++    $this->getJson(route('api.matieres.index', ['sort_by' => 'intitule', 'sort_dir' => 'desc']))
++        ->assertJsonPath('data.*.intitule', ['Chimie', 'Biologie', 'algebre']);
++});
++
++it('sorts by title ascending when no sort is requested', function (): void {
++    foreach (['Chimie', 'algebre', 'Biologie'] as $intitule) {
++        Matiere::factory()->create(['intitule' => $intitule]);
++    }
++
++    $this->getJson(route('api.matieres.index'))
++        ->assertJsonPath('data.*.intitule', ['algebre', 'Biologie', 'Chimie']);
++});
++
++it('sorts by coefficient', function (): void {
++    foreach ([1, 3, 2] as $coefficient) {
++        Matiere::factory()->create(['coefficient' => $coefficient]);
++    }
++
++    $croissant = $this->getJson(route('api.matieres.index', ['sort_by' => 'coefficient', 'sort_dir' => 'asc']))->json('data.*.coefficient');
++    $decroissant = $this->getJson(route('api.matieres.index', ['sort_by' => 'coefficient', 'sort_dir' => 'desc']))->json('data.*.coefficient');
++
++    expect($croissant)->toEqual([1, 2, 3])
++        ->and($decroissant)->toEqual([3, 2, 1]);
++});
++
++it('rejects invalid sort, direction, pagination, search and teacher filter', function (array $query, string $champ): void {
++    $this->getJson(route('api.matieres.index', $query))
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors($champ);
++})->with([
++    'tri non autorisé (injection)' => [['sort_by' => 'password; drop table matieres'], 'sort_by'],
++    'tri sur une colonne interne' => [['sort_by' => 'updated_at'], 'sort_by'],
++    'sens invalide' => [['sort_dir' => 'sideways'], 'sort_dir'],
++    'per_page trop grand' => [['per_page' => 1000], 'per_page'],
++    'per_page nul' => [['per_page' => 0], 'per_page'],
++    'per_page non numérique' => [['per_page' => 'abc'], 'per_page'],
++    'page nulle' => [['page' => 0], 'page'],
++    'recherche trop longue' => [['search' => str_repeat('a', 101)], 'search'],
++    'enseignant inexistant' => [['enseignant_id' => 999999], 'enseignant_id'],
++    'enseignant non numérique' => [['enseignant_id' => 'abc'], 'enseignant_id'],
++]);
++
++it('does not run extra queries per subject (no N+1)', function (): void {
++    $compter = function (): int {
++        DB::flushQueryLog();
++        DB::enableQueryLog();
++        $this->getJson(route('api.matieres.index', ['per_page' => 50, 'search' => 'a']))->assertOk();
++
++        return count(DB::getQueryLog());
++    };
++
++    Matiere::factory()->count(2)->create();
++    $avec2 = $compter();
++
++    Matiere::factory()->count(20)->create();
++    $avec22 = $compter();
++
++    expect($avec22)->toBe($avec2);
++});
++
++// ---------------------------------------------------------------- Détail
++
++it('shows a subject with its teacher and notes count', function (): void {
++    $matiere = Matiere::factory()->create(['coefficient' => 2.5]);
++    Note::factory()->count(2)->for($matiere)->create();
++
++    $this->getJson(route('api.matieres.show', $matiere))
++        ->assertOk()
++        ->assertJsonPath('data.id', $matiere->id)
++        ->assertJsonPath('data.intitule', $matiere->intitule)
++        ->assertJsonPath('data.coefficient', 2.5)
++        ->assertJsonPath('data.enseignant.id', $matiere->enseignant_id)
++        ->assertJsonPath('data.notes_count', 2)
++        ->assertJsonMissingPath('data.notes');
++});
++
++it('returns 404 for an unknown or malformed subject id without internal details', function (string $id): void {
++    $this->getJson("/api/matieres/{$id}")
++        ->assertNotFound()
++        ->assertExactJson(['message' => 'Ressource introuvable.']);
++})->with(['999999', 'abc', '1;drop']);
++
++// ---------------------------------------------------------------- Création
++
++it('creates a subject', function (): void {
++    $donnees = donneesMatiereValides();
++
++    $this->postJson(route('api.matieres.store'), $donnees)
++        ->assertCreated()
++        ->assertJsonPath('data.intitule', 'Algorithmique avancée')
++        ->assertJsonPath('data.coefficient', 2.5)
++        ->assertJsonPath('data.enseignant.id', $donnees['enseignant_id'])
++        ->assertJsonPath('data.notes_count', 0);
++
++    $this->assertDatabaseHas('matieres', ['intitule' => 'Algorithmique avancée', 'enseignant_id' => $donnees['enseignant_id']]);
++});
++
++it('accepts boundary coefficients and numeric strings', function (mixed $coefficient): void {
++    $this->postJson(route('api.matieres.store'), donneesMatiereValides(['coefficient' => $coefficient]))
++        ->assertCreated();
++})->with([0.01, 99.99, 1, '2', '1.5']);
++
++it('normalises whitespace in the title', function (): void {
++    $this->postJson(route('api.matieres.store'), donneesMatiereValides(['intitule' => "  Réseaux   et\tsystèmes  "]))
++        ->assertCreated()
++        ->assertJsonPath('data.intitule', 'Réseaux et systèmes');
++
++    $this->assertDatabaseHas('matieres', ['intitule' => 'Réseaux et systèmes']);
++});
++
++it('accepts a title of exactly 150 characters and refuses 151', function (): void {
++    $this->postJson(route('api.matieres.store'), donneesMatiereValides(['intitule' => str_repeat('a', 150)]))->assertCreated();
++
++    $this->postJson(route('api.matieres.store'), donneesMatiereValides(['intitule' => str_repeat('b', 151)]))
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors('intitule');
++});
++
++it('rejects invalid subject data', function (array $surcharge, string $champ): void {
++    $avant = Matiere::query()->count();
++
++    $this->postJson(route('api.matieres.store'), donneesMatiereValides($surcharge))
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors($champ);
++
++    expect(Matiere::query()->count())->toBe($avant);
++})->with([
++    'intitulé absent' => [['intitule' => null], 'intitule'],
++    'intitulé vide' => [['intitule' => ''], 'intitule'],
++    'intitulé espaces' => [['intitule' => '   '], 'intitule'],
++    'intitulé espaces insécables' => [['intitule' => "\u{00A0}\u{00A0}"], 'intitule'],
++    'intitulé trop long' => [['intitule' => str_repeat('a', 151)], 'intitule'],
++    'intitulé non textuel' => [['intitule' => ['x']], 'intitule'],
++    'coefficient absent' => [['coefficient' => null], 'coefficient'],
++    'coefficient non numérique' => [['coefficient' => 'abc'], 'coefficient'],
++    'coefficient nul' => [['coefficient' => 0], 'coefficient'],
++    'coefficient nul (texte)' => [['coefficient' => '0.00'], 'coefficient'],
++    'coefficient négatif' => [['coefficient' => -1], 'coefficient'],
++    'coefficient négatif décimal' => [['coefficient' => '-0.5'], 'coefficient'],
++    'coefficient trop grand' => [['coefficient' => 100], 'coefficient'],
++    'coefficient à 3 décimales' => [['coefficient' => 1.234], 'coefficient'],
++    'coefficient notation scientifique' => [['coefficient' => '1e1'], 'coefficient'],
++    'coefficient tableau' => [['coefficient' => [2]], 'coefficient'],
++    'enseignant absent' => [['enseignant_id' => null], 'enseignant_id'],
++    'enseignant non numérique' => [['enseignant_id' => 'abc'], 'enseignant_id'],
++    'enseignant inexistant' => [['enseignant_id' => 999999], 'enseignant_id'],
++    'id fourni' => [['id' => 5], 'id'],
++    'created_at fourni' => [['created_at' => '2020-01-01 00:00:00'], 'created_at'],
++    'updated_at fourni' => [['updated_at' => '2020-01-01 00:00:00'], 'updated_at'],
++    'notes_count fourni' => [['notes_count' => 3], 'notes_count'],
++    'enseignant (objet) fourni' => [['enseignant' => ['id' => 1]], 'enseignant'],
++]);
++
++it('rejects an inactive teacher on creation', function (): void {
++    $inactif = Enseignant::factory()->inactive()->create();
++
++    $this->postJson(route('api.matieres.store'), donneesMatiereValides(['enseignant_id' => $inactif->id]))
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors('enseignant_id');
++});
++
++it('rejects duplicate titles regardless of case and spacing', function (string $intitule): void {
++    Matiere::factory()->create(['intitule' => 'Algèbre linéaire']);
++
++    $this->postJson(route('api.matieres.store'), donneesMatiereValides(['intitule' => $intitule]))
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors('intitule');
++
++    expect(Matiere::query()->whereRaw('lower(intitule) = ?', ['algèbre linéaire'])->count())->toBe(1);
++})->with(['Algèbre linéaire', 'algèbre linéaire', 'ALGÈBRE LINÉAIRE', '  Algèbre   linéaire  ']);
++
++it('ignores unknown fields instead of storing them', function (): void {
++    $this->postJson(route('api.matieres.store'), donneesMatiereValides(['inconnu' => 'x', 'role' => 'admin']))
++        ->assertCreated()
++        ->assertJsonMissingPath('data.inconnu')
++        ->assertJsonMissingPath('data.role');
++});
++
++// ---------------------------------------------------------------- Modification
++
++it('updates a subject with PUT', function (): void {
++    $matiere = Matiere::factory()->create();
++    $donnees = donneesMatiereValides(['intitule' => 'Nouvel intitulé', 'coefficient' => 4]);
++
++    $this->putJson(route('api.matieres.update', $matiere), $donnees)
++        ->assertOk()
++        ->assertJsonPath('data.intitule', 'Nouvel intitulé')
++        ->assertJsonPath('data.coefficient', 4.0)
++        ->assertJsonPath('data.enseignant.id', $donnees['enseignant_id']);
++
++    $this->assertDatabaseHas('matieres', ['id' => $matiere->id, 'intitule' => 'Nouvel intitulé', 'enseignant_id' => $donnees['enseignant_id']]);
++});
++
++it('requires every field with PUT', function (): void {
++    $matiere = Matiere::factory()->create();
++
++    $this->putJson(route('api.matieres.update', $matiere), ['intitule' => 'Seul'])
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors(['coefficient', 'enseignant_id']);
++});
++
++it('updates only the provided fields with PATCH and never nulls the others', function (): void {
++    $matiere = Matiere::factory()->create(['intitule' => 'Avant', 'coefficient' => 2]);
++
++    $this->patchJson(route('api.matieres.update', $matiere), ['coefficient' => 3.5])
++        ->assertOk()
++        ->assertJsonPath('data.coefficient', 3.5)
++        ->assertJsonPath('data.intitule', 'Avant');
++
++    expect($matiere->fresh())
++        ->intitule->toBe('Avant')
++        ->enseignant_id->toBe($matiere->enseignant_id);
++});
++
++it('lets a subject keep its own title (even re-cased) but not take another one', function (): void {
++    $matiere = Matiere::factory()->create(['intitule' => 'Mon intitulé']);
++    Matiere::factory()->create(['intitule' => 'Intitulé pris']);
++
++    $this->patchJson(route('api.matieres.update', $matiere), ['intitule' => 'MON INTITULÉ'])->assertOk();
++    $this->putJson(route('api.matieres.update', $matiere), donneesMatiereValides(['intitule' => 'MON INTITULÉ']))->assertOk();
++
++    $this->patchJson(route('api.matieres.update', $matiere), ['intitule' => 'intitulé PRIS'])
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors('intitule');
++
++    expect($matiere->fresh()->intitule)->toBe('MON INTITULÉ');
++});
++
++it('reassigns a subject to another active teacher and rejects unknown or inactive ones', function (): void {
++    $matiere = Matiere::factory()->create();
++    $cible = Enseignant::factory()->create();
++
++    $this->patchJson(route('api.matieres.update', $matiere), ['enseignant_id' => $cible->id])
++        ->assertOk()
++        ->assertJsonPath('data.enseignant.id', $cible->id);
++
++    $this->patchJson(route('api.matieres.update', $matiere), ['enseignant_id' => 999999])
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors('enseignant_id');
++
++    $this->patchJson(route('api.matieres.update', $matiere), ['enseignant_id' => Enseignant::factory()->inactive()->create()->id])
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors('enseignant_id');
++
++    expect($matiere->fresh()->enseignant_id)->toBe($cible->id);
++});
++
++it('keeps the current teacher even if they have since been deactivated', function (): void {
++    $matiere = Matiere::factory()->for(Enseignant::factory()->inactive())->create();
++
++    $this->patchJson(route('api.matieres.update', $matiere), ['coefficient' => 3])->assertOk();
++    $this->patchJson(route('api.matieres.update', $matiere), ['enseignant_id' => $matiere->enseignant_id])->assertOk();
++});
++
++it('refuses to modify protected fields on update', function (string $champ, mixed $valeur): void {
++    $matiere = Matiere::factory()->create();
++
++    $this->patchJson(route('api.matieres.update', $matiere), ['coefficient' => 2, $champ => $valeur])
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors($champ);
++
++    $this->putJson(route('api.matieres.update', $matiere), donneesMatiereValides([$champ => $valeur]))
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors($champ);
++})->with([['id', 999], ['created_at', '2020-01-01 00:00:00'], ['updated_at', '2020-01-01 00:00:00'], ['notes_count', 5]]);
++
++it('rejects invalid partial update payloads and leaves the subject untouched', function (array $payload, string $champ): void {
++    $matiere = Matiere::factory()->create(['intitule' => 'Intact', 'coefficient' => 2]);
++    $avant = $matiere->fresh()->toArray();
++
++    $this->patchJson(route('api.matieres.update', $matiere), $payload)
++        ->assertUnprocessable()
++        ->assertJsonValidationErrors($champ);
++
++    expect($matiere->fresh()->toArray())->toBe($avant);
++})->with([
++    'corps vide' => [[], 'payload'],
++    'uniquement des champs inconnus' => [['inconnu' => 'x'], 'payload'],
++    'intitulé nul' => [['intitule' => null], 'intitule'],
++    'intitulé espaces' => [['intitule' => '   '], 'intitule'],
++    'coefficient nul (null)' => [['coefficient' => null], 'coefficient'],
++    'coefficient zéro' => [['coefficient' => 0], 'coefficient'],
++    'coefficient négatif' => [['coefficient' => -2], 'coefficient'],
++    'enseignant nul (null)' => [['enseignant_id' => null], 'enseignant_id'],
++    'enseignant non numérique' => [['enseignant_id' => 'x'], 'enseignant_id'],
++]);
++
++it('returns 404 when updating or deleting an unknown subject', function (): void {
++    $this->putJson(route('api.matieres.update', 999999), donneesMatiereValides())->assertNotFound();
++    $this->patchJson(route('api.matieres.update', 999999), ['coefficient' => 2])->assertNotFound();
++    $this->deleteJson(route('api.matieres.destroy', 999999))->assertNotFound();
++});
++
++// ---------------------------------------------------------------- Suppression
++
++it('deletes a subject without grades', function (): void {
++    $matiere = Matiere::factory()->create();
++    $autre = Matiere::factory()->create();
++
++    $this->deleteJson(route('api.matieres.destroy', $matiere))->assertNoContent();
++
++    $this->assertDatabaseMissing('matieres', ['id' => $matiere->id]);
++    $this->assertDatabaseHas('matieres', ['id' => $autre->id]);
++});
++
++it('refuses with 409 to delete a subject that has grades and keeps all records', function (): void {
++    $matiere = Matiere::factory()->create();
++    Note::factory()->count(3)->for($matiere)->create();
++
++    $this->deleteJson(route('api.matieres.destroy', $matiere))
++        ->assertConflict()
++        ->assertJsonStructure(['message']);
++
++    $this->assertDatabaseHas('matieres', ['id' => $matiere->id]);
++    expect(Note::query()->where('matiere_id', $matiere->id)->count())->toBe(3);
++});
+diff --git a/tests/Feature/Matiere/MatiereAuthorizationTest.php b/tests/Feature/Matiere/MatiereAuthorizationTest.php
+new file mode 100644
+index 0000000..95339b8
+--- /dev/null
++++ b/tests/Feature/Matiere/MatiereAuthorizationTest.php
+@@ -0,0 +1,129 @@
++<?php
++
++use App\Enums\UserRole;
++use App\Models\Enseignant;
++use App\Models\Matiere;
++use App\Models\Note;
++use App\Models\User;
++
++/**
++ * Chaque route de gestion des matières est appelée directement en HTTP (sans interface),
++ * comme le ferait un client malveillant.
++ *
++ * @return array<string, array{0: string, 1: string, 2: array<string, mixed>}>
++ */
++function appelsMatieres(Matiere $cible): array
++{
++    $enseignant = Enseignant::factory()->create();
++    $complet = ['intitule' => 'Piraté', 'coefficient' => 2, 'enseignant_id' => $enseignant->id];
++
++    return [
++        'GET liste' => ['getJson', '/api/matieres', []],
++        'GET détail' => ['getJson', "/api/matieres/{$cible->id}", []],
++        'GET détail inexistant' => ['getJson', '/api/matieres/999999', []],
++        'POST création' => ['postJson', '/api/matieres', $complet],
++        'PUT' => ['putJson', "/api/matieres/{$cible->id}", $complet],
++        'PATCH' => ['patchJson', "/api/matieres/{$cible->id}", ['intitule' => 'Piraté']],
++        'PATCH inexistant' => ['patchJson', '/api/matieres/999999', ['intitule' => 'Piraté']],
++        'DELETE' => ['deleteJson', "/api/matieres/{$cible->id}", []],
++        'DELETE inexistant' => ['deleteJson', '/api/matieres/999999', []],
++    ];
++}
++
++it('rejects unauthenticated requests with 401 on every endpoint', function (): void {
++    $cible = Matiere::factory()->create(['intitule' => 'Intact']);
++
++    foreach (appelsMatieres($cible) as $libelle => [$methode, $url, $donnees]) {
++        $this->{$methode}($url, $donnees)->assertUnauthorized();
++    }
++
++    expect($cible->fresh()->intitule)->toBe('Intact')
++        ->and(Matiere::query()->where('intitule', 'Piraté')->exists())->toBeFalse();
++});
++
++it('forbids non-admin roles on every endpoint and changes nothing', function (UserRole $role): void {
++    $cible = Matiere::factory()->create(['intitule' => 'Intact']);
++    Note::factory()->for($cible)->create();
++    $avant = Matiere::query()->count();
++
++    $this->actingAs(User::factory()->create(['role' => $role]));
++
++    foreach (appelsMatieres($cible) as $libelle => [$methode, $url, $donnees]) {
++        $this->{$methode}($url, $donnees)->assertForbidden();
++    }
++
++    expect($cible->fresh()->intitule)->toBe('Intact')
++        ->and(Matiere::query()->count())->toBe($avant)
++        ->and(Matiere::query()->where('intitule', 'Piraté')->exists())->toBeFalse()
++        ->and(Note::query()->where('matiere_id', $cible->id)->count())->toBe(1);
++})->with([UserRole::Etudiant, UserRole::Enseignant]);
++
++it('lets an admin through every endpoint', function (): void {
++    $cible = Matiere::factory()->create();
++    $this->actingAs(User::factory()->admin()->create());
++
++    $this->getJson('/api/matieres')->assertOk();
++    $this->getJson("/api/matieres/{$cible->id}")->assertOk();
++    $this->postJson('/api/matieres', ['intitule' => 'Nouvelle', 'coefficient' => 1, 'enseignant_id' => Enseignant::factory()->create()->id])->assertCreated();
++    $this->patchJson("/api/matieres/{$cible->id}", ['coefficient' => 3])->assertOk();
++    $this->putJson("/api/matieres/{$cible->id}", ['intitule' => 'Remplacée', 'coefficient' => 2, 'enseignant_id' => $cible->enseignant_id])->assertOk();
++    $this->deleteJson("/api/matieres/{$cible->id}")->assertNoContent();
++});
++
++it('does not let a teacher modify the subject they teach', function (): void {
++    $enseignant = Enseignant::factory()->create(['email' => 'prof@exemple.tn']);
++    $matiere = Matiere::factory()->for($enseignant)->create(['coefficient' => 2]);
++    $compte = User::factory()->enseignant()->create(['email' => 'prof@exemple.tn']);
++
++    $this->actingAs($compte)
++        ->patchJson(route('api.matieres.update', $matiere), ['coefficient' => 20])
++        ->assertForbidden();
++
++    $this->deleteJson(route('api.matieres.destroy', $matiere))->assertForbidden();
++
++    expect($matiere->fresh()->coefficient)->toBe('2.00');
++    $this->assertDatabaseHas('matieres', ['id' => $matiere->id]);
++});
++
++it('keeps error responses free of internal details', function (): void {
++    $this->actingAs(User::factory()->enseignant()->create())
++        ->getJson('/api/matieres')
++        ->assertForbidden()
++        ->assertExactJson(['message' => 'Action non autorisée.']);
++
++    auth()->logout();
++
++    $this->getJson('/api/matieres')
++        ->assertUnauthorized()
++        ->assertExactJson(['message' => 'Authentification requise.']);
++});
++
++it('enforces the policy independently of the route middleware', function (): void {
++    $matiere = Matiere::factory()->create();
++    $admin = User::factory()->admin()->create();
++
++    expect($admin->can('viewAny', Matiere::class))->toBeTrue()
++        ->and($admin->can('view', $matiere))->toBeTrue()
++        ->and($admin->can('create', Matiere::class))->toBeTrue()
++        ->and($admin->can('update', $matiere))->toBeTrue()
++        ->and($admin->can('delete', $matiere))->toBeTrue();
++
++    foreach ([User::factory()->enseignant()->create(), User::factory()->etudiant()->create()] as $utilisateur) {
++        expect($utilisateur->can('viewAny', Matiere::class))->toBeFalse()
++            ->and($utilisateur->can('view', $matiere))->toBeFalse()
++            ->and($utilisateur->can('create', Matiere::class))->toBeFalse()
++            ->and($utilisateur->can('update', $matiere))->toBeFalse()
++            ->and($utilisateur->can('delete', $matiere))->toBeFalse();
++    }
++});
++
++it('does not trust a role supplied by the client', function (): void {
++    $this->actingAs(User::factory()->etudiant()->create());
++
++    $this->postJson('/api/matieres', ['intitule' => 'Pirate', 'coefficient' => 1, 'enseignant_id' => Enseignant::factory()->create()->id, 'role' => 'admin'])
++        ->assertForbidden();
++
++    $this->withHeaders(['X-Role' => 'admin'])->getJson('/api/matieres')->assertForbidden();
++
++    expect(Matiere::query()->where('intitule', 'Pirate')->exists())->toBeFalse();
++});
+diff --git a/tests/Feature/Matiere/MatiereIntegrityTest.php b/tests/Feature/Matiere/MatiereIntegrityTest.php
+new file mode 100644
+index 0000000..4c9101a
+--- /dev/null
++++ b/tests/Feature/Matiere/MatiereIntegrityTest.php
+@@ -0,0 +1,158 @@
++<?php
++
++use App\Models\Enseignant;
++use App\Models\Matiere;
++use App\Models\Note;
++use App\Models\User;
++use App\Services\MatiereService;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\ValidationException;
++
++beforeEach(function (): void {
++    $this->actingAs(User::factory()->admin()->create());
++});
++
++it('does not create any record when validation fails', function (): void {
++    $matieres = Matiere::query()->count();
++    $enseignants = Enseignant::query()->count();
++
++    $this->postJson(route('api.matieres.store'), ['intitule' => 'Seule'])->assertUnprocessable();
++
++    expect(Matiere::query()->count())->toBe($matieres)
++        ->and(Enseignant::query()->count())->toBe($enseignants);
++});
++
++it('leaves the subject untouched when an update is rejected', function (): void {
++    $matiere = Matiere::factory()->create(['intitule' => 'Origine', 'coefficient' => 2]);
++    Matiere::factory()->create(['intitule' => 'Pris']);
++    $avant = $matiere->fresh()->toArray();
++
++    $this->patchJson(route('api.matieres.update', $matiere), ['coefficient' => 5, 'intitule' => 'pris'])
++        ->assertUnprocessable();
++
++    expect($matiere->fresh()->toArray())->toBe($avant);
++});
++
++it('does not modify unrelated subjects, teachers, notes or users when updating', function (): void {
++    $matiere = Matiere::factory()->create();
++    $autre = Matiere::factory()->create();
++    Note::factory()->count(2)->for($matiere)->create();
++    Note::factory()->for($autre)->create();
++
++    $instantane = fn (): array => [
++        'autre' => $autre->fresh()->toArray(),
++        'enseignants' => Enseignant::query()->orderBy('id')->get()->toArray(),
++        'notes' => Note::query()->orderBy('id')->get()->toArray(),
++        'utilisateurs' => User::query()->orderBy('id')->get()->map->only(['id', 'name', 'email', 'role'])->all(),
++    ];
++    $avant = $instantane();
++
++    $this->patchJson(route('api.matieres.update', $matiere), ['intitule' => 'Seule modifiée', 'coefficient' => 4])->assertOk();
++
++    expect($instantane())->toBe($avant);
++});
++
++it('never deletes grades or other subjects when a deletion is refused', function (): void {
++    $matiere = Matiere::factory()->create();
++    $note = Note::factory()->for($matiere)->create(['valeur' => 13.5]);
++    $autre = Matiere::factory()->create();
++
++    $this->deleteJson(route('api.matieres.destroy', $matiere))->assertConflict();
++
++    expect(Matiere::query()->whereKey($matiere->id)->exists())->toBeTrue()
++        ->and(Matiere::query()->whereKey($autre->id)->exists())->toBeTrue()
++        ->and(Note::query()->whereKey($note->id)->first()->valeur)->toBe('13.50');
++});
++
++it('explains why a deletion is refused', function (): void {
++    $matiere = Matiere::factory()->create();
++    Note::factory()->count(2)->for($matiere)->create();
++
++    $this->deleteJson(route('api.matieres.destroy', $matiere))
++        ->assertConflict()
++        ->assertJsonPath('message', fn (string $message): bool => str_contains($message, '2 note(s)'));
++});
++
++it('lets the subject be deleted once its grades are gone', function (): void {
++    $matiere = Matiere::factory()->create();
++    $note = Note::factory()->for($matiere)->create();
++
++    $this->deleteJson(route('api.matieres.destroy', $matiere))->assertConflict();
++
++    $note->delete();
++
++    $this->deleteJson(route('api.matieres.destroy', $matiere))->assertNoContent();
++    $this->assertDatabaseMissing('matieres', ['id' => $matiere->id]);
++});
++
++it('does not touch the teacher when a subject is deleted', function (): void {
++    $matiere = Matiere::factory()->create();
++
++    $this->deleteJson(route('api.matieres.destroy', $matiere))->assertNoContent();
++
++    $this->assertDatabaseHas('enseignants', ['id' => $matiere->enseignant_id]);
++});
++
++it('lets the database foreign keys act as the last safeguard against deleting graded subjects', function (): void {
++    $avecNote = Matiere::factory()->create();
++    Note::factory()->for($avecNote)->create();
++
++    expect(sqlState(fn () => DB::table('matieres')->where('id', $avecNote->id)->delete()))->toBe('23503');
++
++    expect(Matiere::query()->whereKey($avecNote->id)->exists())->toBeTrue();
++});
++
++it('keeps the database unique index effective regardless of case', function (): void {
++    $existante = Matiere::factory()->create(['intitule' => 'Algebre']);
++
++    expect(sqlState(fn () => DB::table('matieres')->insert([
++        'intitule' => 'ALGEBRE',
++        'coefficient' => 1,
++        'enseignant_id' => $existante->enseignant_id,
++    ])))->toBe('23505');
++});
++
++it('keeps the database CHECK constraints effective', function (mixed $coefficient, string $intitule): void {
++    $enseignant = Enseignant::factory()->create();
++
++    expect(sqlState(fn () => DB::table('matieres')->insert([
++        'intitule' => $intitule,
++        'coefficient' => $coefficient,
++        'enseignant_id' => $enseignant->id,
++    ])))->toBe('23514');
++})->with([
++    'coefficient nul' => [0, 'Valide'],
++    'coefficient négatif' => [-1, 'Valide'],
++    'intitulé vide' => [1, '   '],
++]);
++
++it('keeps the foreign key to teachers effective', function (): void {
++    expect(sqlState(fn () => DB::table('matieres')->insert([
++        'intitule' => 'Orpheline',
++        'coefficient' => 1,
++        'enseignant_id' => 999999,
++    ])))->toBe('23503');
++});
++
++it('turns a unique-index violation raised under a race into a validation error, not a 500', function (): void {
++    // Simule deux requêtes concurrentes : la validation a déjà été passée, l'index de la base tranche.
++    $existante = Matiere::factory()->create(['intitule' => 'Course critique']);
++
++    expect(fn () => app(MatiereService::class)->creer([
++        'intitule' => 'COURSE CRITIQUE',
++        'coefficient' => 1,
++        'enseignant_id' => $existante->enseignant_id,
++    ]))->toThrow(ValidationException::class);
++
++    expect(Matiere::query()->count())->toBe(1);
++});
++
++it('turns a unique-index violation on update into a validation error and leaves the subject untouched', function (): void {
++    $matiere = Matiere::factory()->create(['intitule' => 'Origine']);
++    Matiere::factory()->create(['intitule' => 'Pris']);
++
++    expect(fn () => app(MatiereService::class)->modifier($matiere, ['intitule' => 'PRIS']))
++        ->toThrow(ValidationException::class);
++
++    expect($matiere->fresh()->intitule)->toBe('Origine');
++});
