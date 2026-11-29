@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\Niveau;
+use App\Enums\StatutProgramme;
+use Database\Factories\ProgrammeFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * @property int $id
+ * @property int|null $specialite_id
+ * @property int|null $annee_universitaire_id
+ * @property Niveau $niveau
+ * @property StatutProgramme $statut
+ * @property string|null $reference_import
+ * @property string|null $intitule_source
+ * @property string|null $source_document
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property-read Specialite|null $specialite
+ * @property-read AnneeUniversitaire|null $anneeUniversitaire
+ */
+#[Fillable(['specialite_id', 'annee_universitaire_id', 'niveau', 'statut', 'reference_import', 'intitule_source', 'source_document'])]
+class Programme extends Model
+{
+    /** @use HasFactory<ProgrammeFactory> */
+    use HasFactory;
+
+    /**
+     * Valeur par défaut = « brouillon » : un programme n'est jamais officiel sans validation explicite.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'statut' => 'brouillon',
+    ];
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function casts(): array
+    {
+        return [
+            'niveau' => Niveau::class,
+            'statut' => StatutProgramme::class,
+        ];
+    }
+
+    /**
+     * @return BelongsTo<Specialite, $this>
+     */
+    public function specialite(): BelongsTo
+    {
+        return $this->belongsTo(Specialite::class);
+    }
+
+    /**
+     * @return BelongsTo<AnneeUniversitaire, $this>
+     */
+    public function anneeUniversitaire(): BelongsTo
+    {
+        return $this->belongsTo(AnneeUniversitaire::class, 'annee_universitaire_id');
+    }
+
+    /**
+     * @return HasMany<UniteEnseignement, $this>
+     */
+    public function unites(): HasMany
+    {
+        return $this->hasMany(UniteEnseignement::class);
+    }
+
+    /**
+     * @return HasMany<Classe, $this>
+     */
+    public function classes(): HasMany
+    {
+        return $this->hasMany(Classe::class);
+    }
+
+    /**
+     * @param  Builder<Programme>  $query
+     * @return Builder<Programme>
+     */
+    public function scopeValides(Builder $query): Builder
+    {
+        return $query->where('statut', StatutProgramme::Valide->value);
+    }
+
+    public function estValide(): bool
+    {
+        return $this->statut === StatutProgramme::Valide;
+    }
+}

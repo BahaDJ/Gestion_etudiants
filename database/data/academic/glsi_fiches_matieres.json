@@ -1,0 +1,1978 @@
+{
+  "version": 1,
+  "documents": {
+    "D1": {
+      "fichier": "Fiche_matière_-_Licence_Computer_Science_-Tronc_commun.md",
+      "semestres_presents": [
+        1,
+        2
+      ],
+      "niveau": "L1"
+    },
+    "D2": {
+      "fichier": "Fiche_matière_-GLSI_2.md",
+      "semestres_presents": [
+        3,
+        4
+      ],
+      "niveau": "L2"
+    },
+    "D3": {
+      "fichier": "Fiche_matière_GLSI_S5_S6.md",
+      "semestres_presents": [
+        5
+      ],
+      "niveau": "L3"
+    }
+  },
+  "programmes": [
+    {
+      "reference_import": "glsi-l1-fiches",
+      "niveau": "L1",
+      "document": "D1",
+      "intitule_source": "Licence Computer Science — Parcours : Génie Logiciel et Système d'information",
+      "unites": [
+        {
+          "code": "UEF110",
+          "intitule": "Mathématiques 1",
+          "semestre": 1,
+          "credits": 6,
+          "coefficient": "3",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Algèbre I",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE111",
+              "intitule_annexe": "Algèbre 1",
+              "heures_cours": "21",
+              "heures_td": "21",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "INTITULE_ANNEXE_DIFFERENT"
+              ],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Analyse I",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE112",
+              "intitule_annexe": "Analyse 1",
+              "heures_cours": "21",
+              "heures_td": "21",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "INTITULE_ANNEXE_DIFFERENT"
+              ],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "verifie"
+        },
+        {
+          "code": "UEF120",
+          "intitule": "Algorithmiques & Programmation 1",
+          "semestre": 1,
+          "credits": 7,
+          "coefficient": "3.5",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [
+            "TOTAL_HEURES_ABSENT"
+          ],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Algorithmique et structure de données",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE121",
+              "intitule_annexe": "Algorithmique et structures de données 1",
+              "heures_cours": "21",
+              "heures_td": "21",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 4,
+              "coefficient": "2",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "INTITULE_ANNEXE_DIFFERENT"
+              ],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Atelier programmation 1",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE122",
+              "intitule_annexe": "Atelier de Programmation 1",
+              "heures_cours": "10.5",
+              "heures_td": null,
+              "heures_tp": "31.5",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "INTITULE_ANNEXE_DIFFERENT"
+              ],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "a_confirmer"
+        },
+        {
+          "code": "UEF130",
+          "intitule": "Systèmes d’exploitation & Architecture",
+          "semestre": 1,
+          "credits": 7,
+          "coefficient": "3.5",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Système d'exploitation 1",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE131",
+              "intitule_annexe": "Système d’exploitation",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "INTITULE_ANNEXE_DIFFERENT"
+              ],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Systèmes Logiques & Architecture des ordinateurs",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE132",
+              "intitule_annexe": "Systèmes logiques & Architecture des ordinateurs",
+              "heures_cours": "31.5",
+              "heures_td": "10.5",
+              "heures_tp": "10.5",
+              "heures_autres": null,
+              "credits": 4,
+              "coefficient": "2",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "verifie"
+        },
+        {
+          "code": "UEF140",
+          "intitule": "Logique et Multimédia",
+          "semestre": 1,
+          "credits": 6,
+          "coefficient": "3",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Logique formelle",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE141",
+              "intitule_annexe": "Logique Formelle",
+              "heures_cours": "21",
+              "heures_td": "10.5",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Technologies Multimédias",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE142",
+              "intitule_annexe": "Technologies Multimédia",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "INTITULE_ANNEXE_DIFFERENT"
+              ],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "verifie"
+        },
+        {
+          "code": "UET110",
+          "intitule": "Langue et Communication",
+          "semestre": 1,
+          "credits": 4,
+          "coefficient": "2",
+          "optionnelle": false,
+          "regime": "controle_continu",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Anglais 1",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUET111",
+              "intitule_annexe": "Anglais",
+              "heures_cours": null,
+              "heures_td": "21",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "controle_continu",
+              "evaluation_statut": "incomplet",
+              "evaluation": [],
+              "anomalies": [
+                "PONDERATIONS_AMBIGUES",
+                "INTITULE_ANNEXE_DIFFERENT"
+              ],
+              "statut_donnees": "a_confirmer"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Techniques de communication 1",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUET112",
+              "intitule_annexe": "Techniques de Communication 1",
+              "heures_cours": null,
+              "heures_td": "21",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "controle_continu",
+              "evaluation_statut": "incomplet",
+              "evaluation": [],
+              "anomalies": [
+                "PONDERATIONS_AMBIGUES"
+              ],
+              "statut_donnees": "a_confirmer"
+            }
+          ],
+          "statut_donnees": "a_confirmer"
+        },
+        {
+          "code": "UEF210",
+          "intitule": "Mathématiques 2",
+          "semestre": 2,
+          "credits": 6,
+          "coefficient": "3",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Analyse 2",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE212",
+              "intitule_annexe": "Analyse 2",
+              "heures_cours": "21",
+              "heures_td": "21",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Algèbre 2",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE211",
+              "intitule_annexe": "Algèbre 2",
+              "heures_cours": "21",
+              "heures_td": "21",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "verifie"
+        },
+        {
+          "code": "UEF220",
+          "intitule": "Algorithmiques & Programmation 2",
+          "semestre": 2,
+          "credits": 7,
+          "coefficient": "3.5",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [
+            "TOTAL_HEURES_INCOHERENT"
+          ],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Algoritmique, structure de données et complexité",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE221",
+              "intitule_annexe": "Algorithmiques, structures de données et complexité",
+              "heures_cours": "21",
+              "heures_td": "21",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "INTITULE_ANNEXE_DIFFERENT"
+              ],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Atelier de programmation 2",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE222",
+              "intitule_annexe": "Atelier de Programmation 2",
+              "heures_cours": "10.5",
+              "heures_td": null,
+              "heures_tp": "31.5",
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 3,
+              "intitule": "Programmation Python",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE223",
+              "intitule_annexe": "Programmation Python",
+              "heures_cours": "10.5",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "a_confirmer"
+        },
+        {
+          "code": "UEF230",
+          "intitule": "Systèmes",
+          "semestre": 2,
+          "credits": 7,
+          "coefficient": "3.5",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Système d'exploitation 2",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUEF231",
+              "intitule_annexe": "Système d'exploitation 2",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Fondements des réseaux",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUEF232",
+              "intitule_annexe": "Fondements de réseaux",
+              "heures_cours": "31.5",
+              "heures_td": null,
+              "heures_tp": "10.5",
+              "heures_autres": null,
+              "credits": 4,
+              "coefficient": "2",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "INTITULE_ANNEXE_DIFFERENT"
+              ],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "verifie"
+        },
+        {
+          "code": "UEF240",
+          "intitule": "Bases de données",
+          "semestre": 2,
+          "credits": 4,
+          "coefficient": "2",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Fondements des bases de données",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUEF241",
+              "intitule_annexe": "Fondements de bases de données",
+              "heures_cours": "21",
+              "heures_td": "21",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 4,
+              "coefficient": "2",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "INTITULE_ANNEXE_DIFFERENT"
+              ],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "verifie"
+        },
+        {
+          "code": "UET210",
+          "intitule": "Langue et Communication",
+          "semestre": 2,
+          "credits": 6,
+          "coefficient": "3",
+          "optionnelle": false,
+          "regime": "controle_continu",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Anglais 2",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUET211",
+              "intitule_annexe": "Anglais 2",
+              "heures_cours": null,
+              "heures_td": "21",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "controle_continu",
+              "evaluation_statut": "absent",
+              "evaluation": [],
+              "anomalies": [
+                "PONDERATIONS_ABSENTES"
+              ],
+              "statut_donnees": "a_confirmer"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Techniques de communication 2",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUET212",
+              "intitule_annexe": "Techniques de Communication 2",
+              "heures_cours": null,
+              "heures_td": "21",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "controle_continu",
+              "evaluation_statut": "absent",
+              "evaluation": [],
+              "anomalies": [
+                "PONDERATIONS_ABSENTES"
+              ],
+              "statut_donnees": "a_confirmer"
+            },
+            {
+              "ordre": 3,
+              "intitule": "Culture et Compétences Numériques",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUET213",
+              "intitule_annexe": "Culture et Compétences Numériques",
+              "heures_cours": null,
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "controle_continu",
+              "evaluation_statut": "absent",
+              "evaluation": [],
+              "anomalies": [
+                "PONDERATIONS_ABSENTES"
+              ],
+              "statut_donnees": "a_confirmer"
+            }
+          ],
+          "statut_donnees": "a_confirmer"
+        }
+      ]
+    },
+    {
+      "reference_import": "glsi-l2-fiches",
+      "niveau": "L2",
+      "document": "D2",
+      "intitule_source": "Licence Computer Science — Parcours : Génie Logiciel et Système d'information",
+      "unites": [
+        {
+          "code": "UEF310",
+          "intitule": "Probabilité",
+          "semestre": 3,
+          "credits": 4,
+          "coefficient": null,
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [
+            "COEFFICIENT_UE_ABSENT"
+          ],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Probabilité et statistique",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE311",
+              "intitule_annexe": "Probabilité et Statistique",
+              "heures_cours": "21",
+              "heures_td": "10.5",
+              "heures_tp": "10.5",
+              "heures_autres": null,
+              "credits": 4,
+              "coefficient": null,
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "COEFFICIENT_ECUE_ABSENT"
+              ],
+              "statut_donnees": "a_confirmer"
+            }
+          ],
+          "statut_donnees": "a_confirmer"
+        },
+        {
+          "code": "UEF320",
+          "intitule": "Automates & Optimisation",
+          "semestre": 3,
+          "credits": 4,
+          "coefficient": "2",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Théorie des langages et des Automates",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUE321",
+              "intitule_annexe": "Théorie des langages et automates",
+              "heures_cours": "21",
+              "heures_td": "10.5",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "INTITULE_ANNEXE_DIFFERENT"
+              ],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Graphes et optimisation",
+              "code_ecue": null,
+              "code_ecue_annexe": null,
+              "intitule_annexe": null,
+              "heures_cours": "21",
+              "heures_td": "10.5",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "ANNEXE_NON_APPARIEE",
+                "ANNEXE_TITRE_RECOPIE_D_UNE_AUTRE_ECUE"
+              ],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "verifie"
+        },
+        {
+          "code": "UEF330",
+          "intitule": "CPOO",
+          "semestre": 3,
+          "credits": 7,
+          "coefficient": "3",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [
+            "COEFFICIENT_UE_CONTRADICTOIRE"
+          ],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Conception des Systèmes d'Information",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUEF331",
+              "intitule_annexe": "Conception des systèmes d'information",
+              "heures_cours": "21",
+              "heures_td": "21",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Programmation Java",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUEF332",
+              "intitule_annexe": "Programmation Java",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "42",
+              "heures_autres": null,
+              "credits": 4,
+              "coefficient": "2",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "a_confirmer"
+        },
+        {
+          "code": "UEF340",
+          "intitule": "Bases de données et réseaux",
+          "semestre": 3,
+          "credits": 5,
+          "coefficient": "2.5",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Ingénierie des Bases de Données",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUEF341",
+              "intitule_annexe": "Ingénierie des bases de données",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Services des Réseaux",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUEF342",
+              "intitule_annexe": "Services des Réseaux",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "10.5",
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "verifie"
+        },
+        {
+          "code": "UET140",
+          "intitule": "Langue et Culture",
+          "semestre": 3,
+          "credits": 4,
+          "coefficient": "2",
+          "optionnelle": false,
+          "regime": "controle_continu",
+          "anomalies": [
+            "CODE_UE_SEMESTRE_INCOHERENT"
+          ],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Anglais 3",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUET311",
+              "intitule_annexe": "Anglais 3",
+              "heures_cours": null,
+              "heures_td": "21",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "controle_continu",
+              "evaluation_statut": "absent",
+              "evaluation": [],
+              "anomalies": [
+                "PONDERATIONS_ABSENTES"
+              ],
+              "statut_donnees": "a_confirmer"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Gestion d'entreprise",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUET312",
+              "intitule_annexe": "Gestion d’entreprise",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "controle_continu",
+              "evaluation_statut": "absent",
+              "evaluation": [],
+              "anomalies": [
+                "PONDERATIONS_ABSENTES"
+              ],
+              "statut_donnees": "a_confirmer"
+            }
+          ],
+          "statut_donnees": "a_confirmer"
+        },
+        {
+          "code": "UEO140",
+          "intitule": "Unité Optionnelle 1",
+          "semestre": 3,
+          "credits": 6,
+          "coefficient": null,
+          "optionnelle": true,
+          "regime": null,
+          "anomalies": [
+            "COEFFICIENT_UE_ABSENT",
+            "CODE_UE_SEMESTRE_INCOHERENT",
+            "UNITE_OPTIONNELLE_REGLE_CHOIX_ABSENTE",
+            "REGIME_ABSENT",
+            "TOTAL_HEURES_ABSENT"
+          ],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Techniques d’infographie",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUEO311",
+              "intitule_annexe": "Techniques d’infographie",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "10.5",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": null,
+              "regime": null,
+              "evaluation_statut": "absent",
+              "evaluation": [],
+              "anomalies": [
+                "COEFFICIENT_ECUE_ABSENT",
+                "PONDERATIONS_ABSENTES"
+              ],
+              "statut_donnees": "a_confirmer"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Frameworks de développement",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUEO312",
+              "intitule_annexe": "Frameworks de développement",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "10.5",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": null,
+              "regime": null,
+              "evaluation_statut": "absent",
+              "evaluation": [],
+              "anomalies": [
+                "COEFFICIENT_ECUE_ABSENT",
+                "PONDERATIONS_ABSENTES"
+              ],
+              "statut_donnees": "a_confirmer"
+            }
+          ],
+          "statut_donnees": "a_confirmer"
+        },
+        {
+          "code": "UEF410",
+          "intitule": "Bases de Données",
+          "semestre": 4,
+          "credits": 4,
+          "coefficient": "2",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [
+            "TABLEAU_HORAIRE_ILLISIBLE"
+          ],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Entrepôts de données",
+              "code_ecue": "ECUEF411",
+              "code_ecue_annexe": "ECUEF411",
+              "intitule_annexe": "Entrepôts de données",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "HEURES_TD_TP_ILLISIBLES",
+                "CODE_ECUE_DUPLIQUE"
+              ],
+              "statut_donnees": "a_confirmer"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Administration des bases de données",
+              "code_ecue": "ECUEF4112",
+              "code_ecue_annexe": "ECUEF412",
+              "intitule_annexe": "Administration de Bases de données",
+              "heures_cours": "10.5",
+              "heures_td": null,
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "HEURES_TD_TP_ILLISIBLES",
+                "CODE_ECUE_TYPOGRAPHIE_SUSPECTE",
+                "INTITULE_ANNEXE_DIFFERENT",
+                "CODE_ANNEXE_DIFFERENT"
+              ],
+              "statut_donnees": "a_confirmer"
+            }
+          ],
+          "statut_donnees": "a_confirmer"
+        },
+        {
+          "code": "UEF420",
+          "intitule": "Indexation et Web",
+          "semestre": 4,
+          "credits": 5,
+          "coefficient": "2.5",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Techniques d'indexation et recherche multimédia",
+              "code_ecue": "ECUEF421",
+              "code_ecue_annexe": "ECUEF421",
+              "intitule_annexe": "Techniques d’indexation et recherche multimédia",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "10.5",
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Technologies et programmation web",
+              "code_ecue": "ECUEF422",
+              "code_ecue_annexe": "ECUEF422",
+              "intitule_annexe": "Technologies et programmation Web",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "NUMEROTATION_3_1_DUPLIQUEE"
+              ],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "verifie"
+        },
+        {
+          "code": "UEF430",
+          "intitule": "Compilation et Tests",
+          "semestre": 4,
+          "credits": 5,
+          "coefficient": "2.5",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Techniques de compilation",
+              "code_ecue": "ECUEF431",
+              "code_ecue_annexe": "ECUEF431",
+              "intitule_annexe": "Techniques de compilation",
+              "heures_cours": "21",
+              "heures_td": "10.5",
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Tests des logiciels (Certification ISTQB)",
+              "code_ecue": "ECUEF432",
+              "code_ecue_annexe": "ECUEF432",
+              "intitule_annexe": "Tests des logiciels (Certification ISTQB) ####",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "10.5",
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "verifie"
+        },
+        {
+          "code": "UEF440",
+          "intitule": "Intelligence Artificielle",
+          "semestre": 4,
+          "credits": 4,
+          "coefficient": "2",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Fondements de l'intelligence artificielle (Programmation IA)",
+              "code_ecue": "ECUEF441",
+              "code_ecue_annexe": "ECUEF441",
+              "intitule_annexe": "Fondements de l’intelligence artificielle (Programmation IA)",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 4,
+              "coefficient": "2",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "verifie"
+        },
+        {
+          "code": "UET410",
+          "intitule": "Langue et Ethique",
+          "semestre": 4,
+          "credits": 6,
+          "coefficient": "3",
+          "optionnelle": false,
+          "regime": "controle_continu",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Anglais 4",
+              "code_ecue": "ECUET411",
+              "code_ecue_annexe": "ECUET411",
+              "intitule_annexe": "Anglais 4",
+              "heures_cours": null,
+              "heures_td": "21",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "controle_continu",
+              "evaluation_statut": "non_confirme",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "20.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "80.00"
+                }
+              ],
+              "anomalies": [
+                "REGIME_CONTROLE_CONTINU_AVEC_EXAMEN_FINAL"
+              ],
+              "statut_donnees": "a_confirmer"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Droit informatique, protection des données et éthique",
+              "code_ecue": "ECUET412",
+              "code_ecue_annexe": "ECUET412",
+              "intitule_annexe": "Droit Informatique, protection des données et éthique",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "controle_continu",
+              "evaluation_statut": "non_confirme",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "20.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "80.00"
+                }
+              ],
+              "anomalies": [
+                "REGIME_CONTROLE_CONTINU_AVEC_EXAMEN_FINAL"
+              ],
+              "statut_donnees": "a_confirmer"
+            },
+            {
+              "ordre": 3,
+              "intitule": "Projet fedéré (methode Agile)",
+              "code_ecue": "ECUET413",
+              "code_ecue_annexe": "ECUET413",
+              "intitule_annexe": "Projet Fédéré (Méthode Agile)",
+              "heures_cours": null,
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "controle_continu",
+              "evaluation_statut": "non_confirme",
+              "evaluation": [
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "100.00"
+                }
+              ],
+              "anomalies": [
+                "REGIME_CONTROLE_CONTINU_AVEC_EXAMEN_FINAL"
+              ],
+              "statut_donnees": "a_confirmer"
+            }
+          ],
+          "statut_donnees": "a_confirmer"
+        },
+        {
+          "code": "UEO410",
+          "intitule": "Unité Optionnelle 2",
+          "semestre": 4,
+          "credits": 6,
+          "coefficient": null,
+          "optionnelle": true,
+          "regime": null,
+          "anomalies": [
+            "COEFFICIENT_UE_ABSENT",
+            "UNITE_OPTIONNELLE_REGLE_CHOIX_ABSENTE",
+            "REGIME_ABSENT"
+          ],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Programmation Python Avancée",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUEF411",
+              "intitule_annexe": "Programmation Python Avancée",
+              "heures_cours": "10.5",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": null,
+              "regime": null,
+              "evaluation_statut": "absent",
+              "evaluation": [],
+              "anomalies": [
+                "COEFFICIENT_ECUE_ABSENT",
+                "PONDERATIONS_ABSENTES",
+                "CODE_ECUE_DUPLIQUE"
+              ],
+              "statut_donnees": "a_confirmer"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Introduction à l’IoT",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUEF411",
+              "intitule_annexe": "Introduction à l’IoT",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "10.5",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": null,
+              "regime": null,
+              "evaluation_statut": "absent",
+              "evaluation": [],
+              "anomalies": [
+                "COEFFICIENT_ECUE_ABSENT",
+                "PONDERATIONS_ABSENTES",
+                "CODE_ECUE_DUPLIQUE"
+              ],
+              "statut_donnees": "a_confirmer"
+            }
+          ],
+          "statut_donnees": "a_confirmer"
+        }
+      ]
+    },
+    {
+      "reference_import": "glsi-l3-fiches",
+      "niveau": "L3",
+      "document": "D3",
+      "intitule_source": "Licence Computer Science — Parcours : Génie Logiciel et Système d'information",
+      "unites": [
+        {
+          "code": "UEF510",
+          "intitule": "Cloud et Big Data",
+          "semestre": 5,
+          "credits": 5,
+          "coefficient": "2.5",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Framework et technologies BigData",
+              "code_ecue": "ECUEF511",
+              "code_ecue_annexe": "ECUEF511",
+              "intitule_annexe": "Framework et technologies Big",
+              "heures_cours": "10.5",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "INTITULE_ANNEXE_DIFFERENT",
+                "CODE_ECUE_DUPLIQUE"
+              ],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Virtualisation et Cloud",
+              "code_ecue": "ECUEF512",
+              "code_ecue_annexe": "ECUEF512",
+              "intitule_annexe": "Cloud et Virtualisation",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "INTITULE_ANNEXE_DIFFERENT",
+                "CODE_ECUE_DUPLIQUE"
+              ],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "verifie"
+        },
+        {
+          "code": "UEF520",
+          "intitule": "Développement d’applications",
+          "semestre": 5,
+          "credits": 5,
+          "coefficient": "2.5",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Développement Mobile",
+              "code_ecue": "ECUEF521",
+              "code_ecue_annexe": "ECUEF521",
+              "intitule_annexe": "Développement Mobile",
+              "heures_cours": "10.5",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Développement d'applications réparties",
+              "code_ecue": "ECUEF522",
+              "code_ecue_annexe": "ECUEF522",
+              "intitule_annexe": "Développement d’applications réparties",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "verifie"
+        },
+        {
+          "code": "UEF530",
+          "intitule": "Machine Learning et Sécurité",
+          "semestre": 5,
+          "credits": 4,
+          "coefficient": "1",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [
+            "COEFFICIENT_UE_CONTRADICTOIRE"
+          ],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Machine learning",
+              "code_ecue": "ECUEF531",
+              "code_ecue_annexe": "ECUEF531",
+              "intitule_annexe": "Machine Learning",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Sécurité informatique",
+              "code_ecue": "ECUEF532",
+              "code_ecue_annexe": "ECUEF532",
+              "intitule_annexe": "Sécurité Informatique",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "10.5",
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "a_confirmer"
+        },
+        {
+          "code": "UEF540",
+          "intitule": "Architecture SOA et services Web",
+          "semestre": 5,
+          "credits": 4,
+          "coefficient": "2",
+          "optionnelle": false,
+          "regime": "mixte",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Architecture SOA et services web",
+              "code_ecue": "ECUEF541",
+              "code_ecue_annexe": "ECUEF541",
+              "intitule_annexe": "Architecture SOA et services Web",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 4,
+              "coefficient": "2",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "verifie"
+        },
+        {
+          "code": "UET510",
+          "intitule": "Langue et Entreprenariat",
+          "semestre": 5,
+          "credits": 6,
+          "coefficient": "3",
+          "optionnelle": false,
+          "regime": "controle_continu",
+          "anomalies": [],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Anglais 5",
+              "code_ecue": "ECUET511",
+              "code_ecue_annexe": "ECUEF511",
+              "intitule_annexe": "Anglais 5",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "controle_continu",
+              "evaluation_statut": "non_confirme",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "20.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "80.00"
+                }
+              ],
+              "anomalies": [
+                "REGIME_CONTROLE_CONTINU_AVEC_EXAMEN_FINAL",
+                "CODE_ANNEXE_DIFFERENT",
+                "CODE_ECUE_DUPLIQUE"
+              ],
+              "statut_donnees": "a_confirmer"
+            },
+            {
+              "ordre": 2,
+              "intitule": "Entreprenariat",
+              "code_ecue": "ECUET512",
+              "code_ecue_annexe": "ECUEF512",
+              "intitule_annexe": "Entreprenariat",
+              "heures_cours": "21",
+              "heures_td": null,
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "controle_continu",
+              "evaluation_statut": "non_confirme",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "20.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "80.00"
+                }
+              ],
+              "anomalies": [
+                "REGIME_CONTROLE_CONTINU_AVEC_EXAMEN_FINAL",
+                "CODE_ANNEXE_DIFFERENT",
+                "CODE_ECUE_DUPLIQUE"
+              ],
+              "statut_donnees": "a_confirmer"
+            },
+            {
+              "ordre": 3,
+              "intitule": "Préparation à l'environnement professionnel",
+              "code_ecue": "ECUET513",
+              "code_ecue_annexe": "ECUEF513",
+              "intitule_annexe": "Préparation à l’environnement professionnel",
+              "heures_cours": "10.5",
+              "heures_td": "10.5",
+              "heures_tp": null,
+              "heures_autres": null,
+              "credits": 2,
+              "coefficient": "1",
+              "regime": "controle_continu",
+              "evaluation_statut": "non_confirme",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "20.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "80.00"
+                }
+              ],
+              "anomalies": [
+                "REGIME_CONTROLE_CONTINU_AVEC_EXAMEN_FINAL",
+                "CODE_ANNEXE_DIFFERENT",
+                "CODE_ECUE_DUPLIQUE"
+              ],
+              "statut_donnees": "a_confirmer"
+            }
+          ],
+          "statut_donnees": "a_confirmer"
+        },
+        {
+          "code": "UEO510",
+          "intitule": "Unité Optionnelle 3",
+          "semestre": 5,
+          "credits": 6,
+          "coefficient": null,
+          "optionnelle": true,
+          "regime": "mixte",
+          "anomalies": [
+            "COEFFICIENT_UE_ABSENT",
+            "CREDITS_ECUE_INCOHERENTS_AVEC_UE",
+            "UNITE_OPTIONNELLE_REGLE_CHOIX_ABSENTE",
+            "TOTAL_HEURES_INCOHERENT"
+          ],
+          "ecues": [
+            {
+              "ordre": 1,
+              "intitule": "Analyse de données avec le langage R",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUEF511",
+              "intitule_annexe": "Analyse de données avec le langage R",
+              "heures_cours": "10.5",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "CODE_ECUE_DUPLIQUE"
+              ],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 2,
+              "intitule": "IoT : Applications et Plateformes",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUEF512",
+              "intitule_annexe": "IoT : Applications et Plateformes",
+              "heures_cours": "10.5",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "CODE_ECUE_DUPLIQUE"
+              ],
+              "statut_donnees": "verifie"
+            },
+            {
+              "ordre": 3,
+              "intitule": "Développement avancé à base d’API",
+              "code_ecue": null,
+              "code_ecue_annexe": "ECUEF513",
+              "intitule_annexe": "Développement avancé à base d’API (Angular, REST)",
+              "heures_cours": "10.5",
+              "heures_td": null,
+              "heures_tp": "21",
+              "heures_autres": null,
+              "credits": 3,
+              "coefficient": "1.5",
+              "regime": "mixte",
+              "evaluation_statut": "verifie",
+              "evaluation": [
+                {
+                  "composante": "CONTROLE_CONTINU",
+                  "poids": "30.00"
+                },
+                {
+                  "composante": "EXAMEN_FINAL",
+                  "poids": "70.00"
+                }
+              ],
+              "anomalies": [
+                "INTITULE_ANNEXE_DIFFERENT",
+                "CODE_ECUE_DUPLIQUE"
+              ],
+              "statut_donnees": "verifie"
+            }
+          ],
+          "statut_donnees": "a_confirmer"
+        }
+      ]
+    }
+  ]
+}

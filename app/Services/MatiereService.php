@@ -111,11 +111,17 @@ class MatiereService
                     throw MatiereNonSupprimableException::parceQuElleADesNotes($nombreDeNotes);
                 }
 
+                // Une matière utilisée par la configuration d'un programme (ECUE) n'est jamais supprimée.
+                if ($verrouillee->programmeMatieres()->exists()) {
+                    throw MatiereNonSupprimableException::parceQueDesDonneesLaReferencent();
+                }
+
                 $verrouillee->delete();
             });
         } catch (QueryException $exception) {
-            // Filet de sécurité : violation de clé étrangère (SQLSTATE 23503) malgré la vérification.
-            if ($exception->getCode() === '23503') {
+            // Filet de sécurité : violation de clé étrangère malgré la vérification (23503, ou 23001 pour une
+            // clé étrangère RESTRICT sous PostgreSQL).
+            if (in_array($exception->getCode(), ['23503', '23001'], true)) {
                 throw MatiereNonSupprimableException::parceQueDesDonneesLaReferencent();
             }
 

@@ -22,4 +22,12 @@ class MatiereFactory extends Factory
             'enseignant_id' => Enseignant::factory(),
         ];
     }
+
+    /**
+     * Matière « identité » sans coefficient ni enseignant historiques, comme celles issues des fiches officielles.
+     */
+    public function sansDonneesHistoriques(): static
+    {
+        return $this->state(fn (): array => ['coefficient' => null, 'enseignant_id' => null]);
+    }
 }

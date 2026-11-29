@@ -22,9 +22,11 @@ class MatiereResource extends JsonResource
         return [
             'id' => $this->id,
             'intitule' => $this->intitule,
-            'coefficient' => (float) $this->coefficient,
+            // Colonne historique : null pour une matière issue des fiches officielles (jamais 0).
+            'coefficient' => $this->coefficient === null ? null : (float) $this->coefficient,
             'enseignant_id' => $this->enseignant_id,
-            'enseignant' => new EnseignantResource($this->whenLoaded('enseignant')),
+            // null pour une matière sans enseignant historique (matière issue des fiches officielles).
+            'enseignant' => $this->whenLoaded('enseignant', fn (): EnseignantResource => new EnseignantResource($this->enseignant)),
             'notes_count' => $this->whenCounted('notes'),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),

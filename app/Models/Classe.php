@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
@@ -15,10 +16,12 @@ use Illuminate\Support\Carbon;
  * @property string $code
  * @property string $nom
  * @property bool $actif
+ * @property int|null $programme_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read Programme|null $programme
  */
-#[Fillable(['code', 'nom', 'actif'])]
+#[Fillable(['code', 'nom', 'actif', 'programme_id'])]
 class Classe extends Model
 {
     /** @use HasFactory<ClasseFactory> */
@@ -32,6 +35,14 @@ class Classe extends Model
         return [
             'actif' => 'boolean',
         ];
+    }
+
+    /**
+     * @return BelongsTo<Programme, $this>
+     */
+    public function programme(): BelongsTo
+    {
+        return $this->belongsTo(Programme::class);
     }
 
     /**

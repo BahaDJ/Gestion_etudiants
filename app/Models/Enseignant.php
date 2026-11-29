@@ -44,6 +44,14 @@ class Enseignant extends Model
     }
 
     /**
+     * @return HasMany<AffectationEnseignant, $this>
+     */
+    public function affectations(): HasMany
+    {
+        return $this->hasMany(AffectationEnseignant::class);
+    }
+
+    /**
      * @param  Builder<Enseignant>  $query
      * @return Builder<Enseignant>
      */

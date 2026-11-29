@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\ConflitAcademiqueException;
 use App\Exceptions\EtudiantNonSupprimableException;
 use App\Exceptions\MatiereNonSupprimableException;
 use App\Http\Middleware\EnsureUserHasRole;
@@ -54,4 +55,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(fn (EtudiantNonSupprimableException $e) => response()->json(['message' => $e->getMessage()], 409));
 
         $exceptions->render(fn (MatiereNonSupprimableException $e) => response()->json(['message' => $e->getMessage()], 409));
+
+        $exceptions->render(fn (ConflitAcademiqueException $e) => response()->json(['message' => $e->getMessage()], 409));
     })->create();
