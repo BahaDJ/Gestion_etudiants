@@ -20,6 +20,10 @@ use Illuminate\Support\Carbon;
  * @property int|null $user_id Compte lié (D09) ; jamais affectable en masse.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read User|null $user
+ * @property-read int|null $matieres_count
+ * @property-read int|null $affectations_count
+ * @property-read int|null $affectations_en_cours_count
  */
 #[Fillable(['nom', 'prenom', 'email', 'actif'])]
 class Enseignant extends Model

@@ -52,6 +52,10 @@ Route::name('api.')
         Route::match(['put', 'patch'], 'classes/{classe}', [ClasseController::class, 'update'])->name('classes.update');
         Route::post('classes/{classe}/statut', [ClasseController::class, 'changerStatut'])->name('classes.statut');
         Route::get('enseignants', [EnseignantController::class, 'index'])->name('enseignants.index');
+        Route::post('enseignants', [EnseignantController::class, 'store'])->name('enseignants.store');
+        Route::get('enseignants/{enseignant}', [EnseignantController::class, 'show'])->name('enseignants.show');
+        Route::match(['put', 'patch'], 'enseignants/{enseignant}', [EnseignantController::class, 'update'])->name('enseignants.update');
+        Route::post('enseignants/{enseignant}/statut', [EnseignantController::class, 'changerStatut'])->name('enseignants.statut');
         Route::get('statistiques', StatistiquesController::class)->name('statistiques');
 
         // Programmes (lecture seule) et affectations d'enseignants : administrateurs uniquement.
