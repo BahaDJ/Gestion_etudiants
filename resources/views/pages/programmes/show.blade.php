@@ -72,6 +72,11 @@ new #[Title('Détail du programme')] class extends Component {
     >
         <x-slot:actions>
             <x-ui.badge-programme :statut="$programme->statut" />
+            @if ($programme->statut->editableEnBrouillon())
+                @can('modifier', $programme)
+                    <flux:button variant="primary" icon="pencil-square" :href="route('programmes.edition', $programme)" wire:navigate>Éditer le brouillon</flux:button>
+                @endcan
+            @endif
             <flux:button icon="arrow-left" :href="route('programmes.index')" wire:navigate>Retour</flux:button>
         </x-slot:actions>
     </x-ui.page-header>

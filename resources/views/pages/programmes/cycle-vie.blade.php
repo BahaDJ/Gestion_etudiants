@@ -185,7 +185,17 @@ new class extends Component {
                         @elseif ($entree->action === 'programme.duplique')
                             créé par duplication ({{ $entree->details['annee'] ?? '' }})
                         @else
-                            {{ $entree->action }}
+                            {{ match ($entree->action) {
+                                'programme.cree' => 'brouillon créé',
+                                'programme.modifie' => 'identité modifiée',
+                                'programme.unite_ajoutee' => 'UE ajoutée : '.($entree->details['code'] ?? ''),
+                                'programme.unite_modifiee' => 'UE modifiée : '.($entree->details['code'] ?? ''),
+                                'programme.unite_supprimee' => 'UE supprimée : '.($entree->details['code'] ?? ''),
+                                'programme.ecue_ajoutee' => 'matière ajoutée : '.($entree->details['matiere'] ?? '').' ('.($entree->details['unite'] ?? '').')',
+                                'programme.ecue_modifiee' => 'matière modifiée',
+                                'programme.ecue_retiree' => 'matière retirée : '.($entree->details['matiere'] ?? '').' ('.($entree->details['unite'] ?? '').')',
+                                default => $entree->action,
+                            } }}
                         @endif
                     </span>
                     @if (filled($entree->details['motif'] ?? null))

@@ -27,6 +27,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::livewire('programmes', 'pages::programmes.index')->name('programmes.index');
         Route::livewire('programmes/{programme}', 'pages::programmes.show')->whereNumber('programme')->name('programmes.show');
+        Route::livewire('programmes/{programme}/edition', 'pages::programmes.edition')->whereNumber('programme')->name('programmes.edition');
 
         Route::livewire('utilisateurs', 'pages::utilisateurs.index')->name('utilisateurs.index');
         Route::livewire('utilisateurs/{utilisateur}', 'pages::utilisateurs.show')->whereNumber('utilisateur')->name('utilisateurs.show');
