@@ -47,6 +47,11 @@
                                 Programmes
                             </flux:sidebar.item>
                         @endcan
+                        @can('viewAny', App\Models\CorrectionDonnees::class)
+                            <flux:sidebar.item icon="clipboard-document-check" :href="route('corrections.index')" :current="request()->routeIs('corrections.*')" wire:navigate>
+                                Anomalies et corrections
+                            </flux:sidebar.item>
+                        @endcan
                         @can('viewAny', App\Models\Classe::class)
                             <flux:sidebar.item icon="rectangle-group" :href="route('classes.index')" :current="request()->routeIs('classes.*')" wire:navigate>
                                 Classes

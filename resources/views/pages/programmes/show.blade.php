@@ -72,6 +72,9 @@ new #[Title('Détail du programme')] class extends Component {
     >
         <x-slot:actions>
             <x-ui.badge-programme :statut="$programme->statut" />
+            @can('viewAny', App\Models\CorrectionDonnees::class)
+                <flux:button icon="clipboard-document-check" :href="route('corrections.index', ['programme' => $programme->id])" wire:navigate>Anomalies et corrections</flux:button>
+            @endcan
             @if ($programme->statut->editableEnBrouillon())
                 @can('modifier', $programme)
                     <flux:button variant="primary" icon="pencil-square" :href="route('programmes.edition', $programme)" wire:navigate>Éditer le brouillon</flux:button>

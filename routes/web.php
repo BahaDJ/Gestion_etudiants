@@ -29,6 +29,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('programmes/{programme}', 'pages::programmes.show')->whereNumber('programme')->name('programmes.show');
         Route::livewire('programmes/{programme}/edition', 'pages::programmes.edition')->whereNumber('programme')->name('programmes.edition');
 
+        // Corrections de données sources (D12) : pages Livewire seulement, aucune API d'écriture.
+        Route::livewire('corrections', 'pages::corrections.index')->name('corrections.index');
+        Route::livewire('corrections/{correction}', 'pages::corrections.show')->whereNumber('correction')->name('corrections.show');
+
         Route::livewire('utilisateurs', 'pages::utilisateurs.index')->name('utilisateurs.index');
         Route::livewire('utilisateurs/{utilisateur}', 'pages::utilisateurs.show')->whereNumber('utilisateur')->name('utilisateurs.show');
         Route::livewire('roles', 'pages::roles.index')->name('roles.index');

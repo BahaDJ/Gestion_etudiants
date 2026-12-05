@@ -194,6 +194,7 @@ new class extends Component {
                                 'programme.ecue_ajoutee' => 'matière ajoutée : '.($entree->details['matiere'] ?? '').' ('.($entree->details['unite'] ?? '').')',
                                 'programme.ecue_modifiee' => 'matière modifiée',
                                 'programme.ecue_retiree' => 'matière retirée : '.($entree->details['matiere'] ?? '').' ('.($entree->details['unite'] ?? '').')',
+                                'programme.correction_appliquee' => 'correction n° '.($entree->details['correction_id'] ?? '').' appliquée : '.($entree->details['cible'] ?? '').', '.($entree->details['champ'] ?? '').' '.($entree->details['avant'] ?? 'vide').' → '.($entree->details['apres'] ?? 'vide'),
                                 default => $entree->action,
                             } }}
                         @endif
