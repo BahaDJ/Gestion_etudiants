@@ -21,7 +21,7 @@ Classifications : **APPROVED_TECHNICAL** (décision d'ingénierie, implémentabl
 | D09 | Lien Enseignant ↔ User | APPROVED_TECHNICAL | **IMPLEMENTED** (`enseignants.user_id`, isolation) |
 | D10 | API legacy `/api/matieres` | APPROVED_TECHNICAL | **IMPLEMENTED** (stratégie de dépréciation documentée, aucune suppression) |
 | D11 | Notes historiques sans programme | APPROVED_TECHNICAL | Comportement sûr existant conservé ; réconciliation planifiée (jalon 7) |
-| D12 | Corrections de données sources | APPROVED_TECHNICAL (mécanisme) / REQUIRES_OFFICIAL_CONFIRMATION (autorité) | Journal d'audit **IMPLEMENTED** ; workflow de proposition/validation planifié (jalon 4b) |
+| D12 | Corrections de données sources | APPROVED_TECHNICAL (mécanisme) / REQUIRES_OFFICIAL_CONFIRMATION (autorité) | **IMPLEMENTED** (mécanisme, 2026-12-05) : détection des anomalies, proposition → revue → approbation / rejet → application, conflits, provenance ; autorité provisoire |
 | D13 | Heures vides | APPROVED_TECHNICAL | Stockage NULL conservé (existant) ; totaux « incomplets » planifiés |
 | D14 | Titres et codes d'ECUE | APPROVED_TECHNICAL | Valeurs sources conservées (existant) ; unicité par portée (existant) |
 | D15 | Pondérations des langues | PROVISIONAL_ACADEMIC | **IMPLEMENTED** côté sûreté : ECUE non calculables tant que non vérifiées (existant, vérifié) |
@@ -125,7 +125,12 @@ Le détail d'implémentation et l'état réel de chaque jalon sont tenus à jour
 
 - **Décision** : valeurs importées jamais écrasées silencieusement. Table `corrections_donnees` (cible, champ, valeur source, valeur proposée, motif, proposant, statut `proposee | validee | rejetee`, validateur, dates). Le validateur doit être distinct du proposant si la configuration l'exige (`scolarite.corrections.double_validation`, désactivé par défaut faute de règle officielle). Toute validation passe la ligne `statut_donnees` à `verifie` et est inscrite au journal d'audit.
 - **Autorité** : provisoirement les administrateurs ; à confirmer (responsable de scolarité / de parcours).
-- **État** : journal d'audit IMPLEMENTED ; workflow planifié (jalon 4b).
+- **Implémentation (2026-12-05)** : voir `ACADEMIC_WORKFLOWS.md` § Source-data corrections. Écarts assumés par rapport à la décision initiale :
+  - statuts `proposee → en_revue → approuvee | rejetee → appliquee`, plus `annulee` et `conflit` (au lieu de `proposee | validee | rejetee`) : l'application est séparée de l'approbation pour revérifier la valeur sous verrou au moment d'écrire, et un conflit (valeur changée entre-temps) est un état explicite, jamais une réécriture silencieuse ;
+  - `statut_donnees` passe à `verifie` quand **toutes** les anomalies d'import qui mettent en doute une valeur académique de l'élément sont résolues, et non dès la première correction validée (un élément peut porter plusieurs anomalies) ; une décision en attente (pondérations non vérifiées, règle de choix D07) le laisse « à confirmer » ;
+  - la valeur d'origine de l'import est conservée dans `valeurs_importees` (instantané, jamais modifié), en plus de la valeur constatée sur chaque correction.
+- **Toujours provisoire** : l'autorité d'approbation (`programmes.gerer`), le droit de proposition des coordinateurs (programmes confiés seulement), la double validation (`scolarite.corrections.double_validation`, désactivée par défaut).
+- **État** : mécanisme IMPLEMENTED et testé ; autorité REQUIRES_OFFICIAL_CONFIRMATION.
 
 ## D13 — Heures vides
 

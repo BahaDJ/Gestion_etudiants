@@ -21,7 +21,7 @@
 | `super_admin` | Accounts (view, manage), assign all roles | System only: **no academic right on its own**. |
 | `admin_academique` | Students, registrations, grades, structure, all programmes (draft creation and editing, full lifecycle), statistics, view accounts, assign academic roles | All academic resources. |
 | `scolarite` | Students, registrations, view grades, view structure, statistics | All students. Cannot enter grades or touch programmes. |
-| `coordinateur` | `programmes.coordonner` | **Only the programmes assigned in `programme_coordinateurs`**: view, journal, submit for review. Never approves, validates, archives or duplicates. |
+| `coordinateur` | `programmes.coordonner` | **Only the programmes assigned in `programme_coordinateurs`**: view, journal, submit for review; view anomalies, propose source-data corrections and submit or cancel their own (D12, provisional). Never approves, validates, archives, duplicates, or decides on / applies a correction. |
 | `enseignant` | `affectations.voir_siennes` | Only the assignments of the linked teacher record (`/api/mes-affectations`). |
 | `etudiant` | none | Default, least privilege. |
 
@@ -95,6 +95,20 @@ Session listing and deletion need `SESSION_DRIVER=database` (the configured valu
 
 - No JSON API for user management. Accounts are managed from the Livewire pages only, which go through the same services and policies.
 - Student-facing access (`etudiant` role): no student ↔ account link yet.
-- Correction-approval permissions (D12).
+- Official authority for source-data corrections (D12): the current rights below are provisional.
+
+## Source-data corrections (D12) — `CorrectionDonneesPolicy`
+
+No new permission or role: the policy reuses `programmes.voir`, `programmes.gerer` and the coordination scope.
+
+| Action | `admin_academique` | `coordinateur` (assigned programme) | `coordinateur` (other programme) | `super_admin` alone, `scolarite`, `enseignant`, `etudiant` |
+|---|---|---|---|---|
+| View anomalies and corrections | yes, all programmes | yes | no (list filtered by `visiblesPar`, detail 403) | no (403) |
+| Propose | yes | yes | no | no |
+| Submit for review, cancel | yes | only their own proposals | no | no |
+| Approve, reject | yes, except their own proposal when `scolarite.corrections.double_validation` is on | no | no | no |
+| Apply | yes | no | no | no |
+
+Enforcement: `permission` middleware on the routes; `Gate::authorize` on mount and on every Livewire action; the proposal resolves its target from the anomalies the account can see (a forged key returns 404) and the service looks the target up inside the programme only; the action name and correction id are `#[Locked]`; every transition re-reads the status under `FOR UPDATE`; self-approval is refused by the policy **and** by the service; no attribute of `corrections_donnees` is mass-assignable. Tests: `CorrectionsPageTest` (six roles, coordinator scope, forged keys, locked action, double validation), `CorrectionDonneesTest`.
 - A coordinator who holds no other role sees the "Gestion" menu only if another role grants it; a coordinator who opens a student URL directly gets 403.
 - A staff account (for example a coordinator) that requests a non-existent id gets 404 rather than 403. Accounts with no administration permission always get 403.

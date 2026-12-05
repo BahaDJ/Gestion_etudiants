@@ -141,6 +141,7 @@
 - **Options possibles** : (a) responsable de scolarité ; (b) responsable de parcours ; (c) comité pédagogique.
 - **Recommandation (avis, non officiel)** : (a) ou (b), avec une action « confirmer cette valeur » journalisée.
 - **Ce qui est bloqué** : Passage de `a_confirmer` à `verifie`, calculs sur ces valeurs.
+- **État (2026-12-05)** : le mécanisme technique est implémenté (voir `ACADEMIC_WORKFLOWS.md`), avec une autorité **provisoire** (administration académique). La question de l'autorité officielle reste ouverte.
 
 ## D13 — Cases vides d'heures
 

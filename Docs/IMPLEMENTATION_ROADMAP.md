@@ -22,7 +22,8 @@ Legend: `[x]` done and tested · `[ ]` to do · `[!]` blocked by an institutiona
 - [x] D17: lifecycle, transitions, frozen structure, archiving guarded, review option
 - [x] D01: duplication to a year (deep copy, provenance)
 - [x] "Cycle de vie" panel on the programme page (transitions, direct validation, duplication, journal)
-- [ ] D12: source-data correction requests (proposal → approval, original value kept, `statut_donnees` → `verifie`)
+- [x] D12 (2026-12-05): anomaly dashboard (import codes + objective checks, computed, never stored), correction proposal → review → approval / rejection → application, explicit conflicts, original imported value kept (`valeurs_importees`), `statut_donnees` → `verifie` once resolved, audit history (see `ACADEMIC_WORKFLOWS.md`)
+- [ ] D12 authority: who approves officially, whether coordinators may propose, mandatory separation of duties (provisional settings in place)
 - [x] Draft editing in the interface (2026-12-05): `/programmes/{id}/edition`, draft creation, identity / UE / ECUE editing for `brouillon` and `a_corriger`, journaled, search and year filter on the list (see `ACADEMIC_WORKFLOWS.md`)
 - [ ] Coordinator editing of assigned drafts: needs a decision (today read-only)
 - [ ] Evaluation-rule editing in the interface (weights; `RegleEvaluationService` exists)

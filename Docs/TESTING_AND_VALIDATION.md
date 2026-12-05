@@ -8,6 +8,18 @@ vendor/bin/pint --dirty --format agent
 vendor/bin/phpstan analyse --memory-limit=1G            # composer types:check runs out of memory without it on some machines
 ```
 
+## State on 2026-12-05 (after D12 source-data corrections)
+
+| Check | Result |
+|---|---|
+| Baseline before the work | 615 / 615 (3,079 assertions), PHPStan 13, re-run and confirmed (with the uncommitted D12 draft files present). |
+| Pest | **669 / 669** (3,311 assertions); 54 new tests in `tests/Feature/Academique/CorrectionDonneesTest.php` (proposal validation, forged targets, lifecycle and transition map, rejection reason, double validation, stale copies, conflicts before approval and before application, deleted target, programme no longer in draft, rollback on validation failure, active programmes and grades untouched, PostgreSQL constraints, imported-value snapshot, duplication), `tests/Feature/Academique/DetectionAnomaliesTest.php` (clean records, each objective check, merged origins, decisions and information, determinism without writes, every import code, coordinator scope) and `tests/Feature/Ui/CorrectionsPageTest.php` (full workflow from the pages, conflict display, six roles, coordinator scope and forged keys, locked action, double validation, menu). |
+| PHPStan level 7 | 13 errors, the same pre-existing set; none in D12 files. |
+| Pint | `pint --test` passes on the **whole repository** (the formatting issue in `ImportProgrammeOfficielService` is gone because the file was reformatted while editing it). |
+| Migrations | `2026_12_05_110000_create_corrections_donnees_table`, `2026_12_05_110100_add_valeurs_importees_to_academic_tables`: additive; `migrate:rollback --step=2` then `migrate` run on the test database, both succeeded. Not run on the development database. |
+| Concurrency | Covered by stale-instance tests (the service re-reads under `FOR UPDATE`, so a second decision or application fails) and by the partial unique index (`sqlState` 23505). Truly parallel requests (two connections) are not tested. |
+| Browser | Not checked in a real browser. The pages are tested through Livewire's rendered HTML only. |
+
 ## State on 2026-12-05 (after the draft programme editor)
 
 | Check | Result |

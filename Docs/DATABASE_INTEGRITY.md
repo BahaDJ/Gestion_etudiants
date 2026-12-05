@@ -36,6 +36,23 @@ Data migration: `users.role` → `user_roles` (`admin` → `super_admin` + `admi
 
 The "last active super administrator" rule is cross-row, so it is enforced in `RoleService` with `SELECT … FOR UPDATE` on the active super administrators, not by a constraint.
 
+## Constraints added on 2026-12-05 (D12, migrations `2026_12_05_110000_create_corrections_donnees_table`, `2026_12_05_110100_add_valeurs_importees_to_academic_tables`)
+
+Both migrations are additive. `valeurs_importees` (jsonb, nullable) is added to `unites_enseignement` and `programme_matieres`; existing rows keep `NULL` (no snapshot is invented after the fact).
+
+| Constraint | Guarantees |
+|---|---|
+| `corrections_donnees_cible_coherente` CHECK | `cible_type` is `unite` or `ecue`, and only the matching FK may be set (both may be `NULL` once the target is deleted). |
+| `corrections_donnees_champ_autorise` CHECK | Only the closed field list of the target type (`ChampsCorrigeables::UE` / `::ECUE`). |
+| `corrections_donnees_statut_valide` CHECK | The seven statuses of `StatutCorrection`. |
+| `corrections_donnees_motif_non_vide`, `_rejet_motive`, `_conflit_motive` CHECK | A proposal, a rejection and a conflict always carry a reason. |
+| `corrections_donnees_decision_datee`, `_application_datee` CHECK | Approved, rejected and applied rows have a decision date; applied rows have an application date. |
+| `corrections_donnees_ue_ouverte_unique`, `_ecue_ouverte_unique` (partial unique indexes on open statuses) | At most one open correction per field of a record, even under concurrent proposals. |
+| `programme_id` FK `RESTRICT`; `unite_enseignement_id`, `programme_matiere_id` FK `ON DELETE SET NULL` (+ `cible_libelle`) | The draft editor can still delete a UE / ECUE; the correction history survives, and an open correction on a deleted target can only end in conflict. |
+| `propose_par`, `revise_par`, `applique_par` FK `ON DELETE SET NULL` | Deleting an account keeps the correction trace, like `journal_audit`. |
+
+Cross-row rules (transition map, value unchanged since the proposal, programme still in draft, author ≠ reviewer under double validation) are enforced in `CorrectionDonneesService` under `SELECT … FOR UPDATE`.
+
 ## D16 findings
 
 - `btree_gist` 1.8 is installed. The exclusion constraint `affectations_enseignants_sans_chevauchement` is present in the test database. Where the extension is missing, the migration falls back to the service-level check (existing behaviour).

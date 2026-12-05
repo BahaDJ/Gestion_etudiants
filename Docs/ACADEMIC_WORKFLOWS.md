@@ -38,16 +38,76 @@ The editor (`/programmes/{id}/edition`) changes a programme's identity (level, s
 | Correction workflow | `a_corriger` → edit in the editor → submit again (`en_revue`) from the programme page. |
 | Creation | "Nouveau brouillon" on the programme list (`ProgrammeService::creer`): level required, specialty and year optional until approval. |
 
-Not editable in the editor: evaluation rules (weights), `statut_donnees` / anomalies of imported data (D12 pending), source codes.
+Not editable in the editor: evaluation rules (weights), `statut_donnees` / anomalies of imported data and the imported-value snapshot (handled by the D12 correction workflow below), source codes. The editor can still change a value directly in a draft; the original imported value stays in `valeurs_importees`, and an open correction on that field then ends in conflict instead of overwriting the new value.
 
 Audit (target = the programme, shown in the lifecycle panel): `programme.cree`, `programme.modifie` (field names), `programme.unite_ajoutee`, `programme.unite_modifiee`, `programme.unite_supprimee`, `programme.ecue_ajoutee`, `programme.ecue_modifiee`, `programme.ecue_retiree` (with the number of rules removed). Status changes remain `programme.statut`.
 
 Authorization: `programmes.gerer` (academic administrator). Coordinators stay read-only on their assigned programmes (pending decision). There is no JSON write endpoint for programme content.
 
+## Source-data corrections (D12) — `CorrectionDonneesService`, `DetectionAnomaliesService`
+
+Pages: `/corrections` ("Anomalies et corrections": anomaly dashboard and correction list) and `/corrections/{id}` (detail, review, application, history). Also linked from the programme page and the sidebar. **No JSON API**: like the draft editor, the workflow is only exposed through Livewire pages, which call the same services.
+
+### Four kinds of value, never mixed
+
+| Value | Where | Written by |
+|---|---|---|
+| Original imported value | `unites_enseignement.valeurs_importees`, `programme_matieres.valeurs_importees` (jsonb snapshot of the correctable fields) | `ImportProgrammeOfficielService`, once, when the row is created. Never updated. `NULL` for rows created by hand or imported before the column existed (nothing is reconstructed). |
+| Current value | the column itself (`coefficient`, `heures_td`…) | the draft editor, or an applied correction |
+| Value observed at proposal time | `corrections_donnees.valeur_initiale` | `proposer()` |
+| Proposed / applied value | `corrections_donnees.valeur_proposee` (applied when the status is `appliquee`, with `applique_par` / `applique_le`) | `proposer()` / `appliquer()` |
+
+The import's anomaly codes (`anomalies`), `source_document` and `source_section` are never modified. Values are compared in a canonical text form (`App\Support\ChampsCorrigeables`: `2` = `2.00`, empty = `NULL`), never as floats.
+
+### Anomaly detection (computed, never stored)
+
+`DetectionAnomaliesService` recomputes the list on every read, for the programmes the account may see (`Programme::visiblesPar`). Nothing is persisted, so a refresh never creates duplicates. Each anomaly has a stable key `type:id:CODE`. Two sources only:
+
+1. **Import** — the codes recorded in the official files (`AnomalieAcademique`, 21 codes). Evidence: document and section.
+2. **Objective checks on stored values** (no academic rule invented): UE or ECUE coefficient empty (`COEFFICIENT_UE_ABSENT`, `COEFFICIENT_ECUE_ABSENT`); ECUE §3.1 code different from the stored annex code (`CODE_ANNEXE_DIFFERENT`); the same ECUE code on several ECUEs of the programme (`CODE_ECUE_DUPLIQUE`). The same code from both sources is shown once, as "Fiche et constat".
+
+| Classification (`AnomalieAcademique`) | Meaning | Correctable here |
+|---|---|---|
+| `nature() = correction` | a value is unconfirmed or contradictory; `champs()` lists the fields in doubt | yes: confirm or correct each field |
+| `nature() = decision` | weights (`PONDERATIONS_*`) or optional-unit choice rule (`UNITE_OPTIONNELLE_REGLE_CHOIX_ABSENTE`) | no. Weights are resolved only by verified evaluation rules (D15); the choice rule waits for D07 |
+| `nature() = signalement` | identification difference kept as a trace (D14), e.g. annex title | no (information) |
+| `gravite()` | `elevee` when an academic value is in doubt (`affecteLesValeursAcademiques()`), else `faible` | — |
+
+State of an anomaly: `ouverte`, `en_cours` (a correction is open on one of its fields), `resolue` (every field has an applied correction, or the weights are verified), `decision`, `information`. Structural validation errors are not anomalies: the editor and the database refuse them (Form Request rules, CHECK constraints).
+
+### Lifecycle (`StatutCorrection::transitionsPossibles()`)
+
+| From | To | Who | Notes |
+|---|---|---|---|
+| — | `proposee` | `programmes.gerer`, or coordinator of the programme | Field from the closed list, value checked with the editor's rules, reason required; programme must be `brouillon` or `a_corriger`. One open correction per field and record (partial unique index). A proposal equal to the current value is a **confirmation**. |
+| `proposee` | `en_revue` | `programmes.gerer`, or the coordinator who proposed it | Value re-checked: changed → `conflit` |
+| `en_revue` | `approuvee` / `rejetee` | `programmes.gerer` (not the author if `scolarite.corrections.double_validation`) | Rejection requires a reason. Approval re-checks the value (changed → `conflit`) and writes nothing to the programme. |
+| `approuvee` | `appliquee` | `programmes.gerer` | See "Application" |
+| `proposee`, `en_revue`, `approuvee` | `annulee` | `programmes.gerer`, or the coordinator author | Kept, never deleted |
+| `proposee`, `en_revue`, `approuvee` | `conflit` | automatic | Target value changed or target deleted. Terminal: never rebased; a new proposal on the current value is needed |
+
+`rejetee`, `appliquee`, `annulee` and `conflit` are terminal. Every transition locks the correction row (`FOR UPDATE`) and re-reads its status, so two concurrent decisions cannot both succeed, and an applied correction cannot be applied again.
+
+### Application (`appliquer`)
+
+In one transaction: lock the correction and check `approuvee`; lock the programme and require `brouillon` / `a_corriger`; lock the target row; check that it still exists and that its current value equals `valeur_initiale` (otherwise `conflit`, nothing written); write the value **through `EditionProgrammeService`** (same validation, the same programme lock, the grade lock and the `programme.unite_modifiee` / `ecue_modifiee` journal); mark the correction `appliquee` with actor and time; set the record's `statut_donnees` to `verifie` when every import anomaly that questions an academic value is resolved; journal `correction.appliquee` (before / after) on the correction and `programme.correction_appliquee` on the programme. A validation error (for example a duplicate UE code) or a programme that left the draft states rolls everything back: the correction stays `approuvee`.
+
+### Safety
+
+- Only `brouillon` and `a_corriger` programmes accept corrections. A programme that is active (`valide`), approved, archived or in review is refused, so classes, registrations, grades and teacher assignments are never reached. Grades only exist on active programmes, which never return to draft.
+- The title of an ECUE is not correctable: it belongs to the subject (`matieres`), shared between programmes (D14).
+- If the editor deletes the targeted UE or ECUE, the correction keeps its history (`SET NULL` and `cible_libelle`). An open correction on it ends in `conflit`.
+- Re-importing never overwrites anything (create-only import). After an applied correction, the import report lists the field as a divergence, which is expected.
+
+Audit actions (target = the correction): `correction.proposee`, `.soumise`, `.approuvee`, `.rejetee`, `.annulee`, `.conflit`, `.appliquee`; on the programme: `programme.correction_appliquee`.
+
+**Provisional, pending institutional confirmation (D12):** who has authority to approve (today `programmes.gerer`, i.e. academic administrators); whether coordinators may propose (today yes, on assigned programmes only); whether separation of duties is mandatory (`SCOLARITE_CORRECTIONS_DOUBLE_VALIDATION`, off by default, as decided in `ACADEMIC_DECISIONS_RESOLVED.md`).
+
 ## Programme duplication (D01) — `ProgrammeService::dupliquer`
 
 - Creates a new `brouillon` in the target year (active years only). UE, ECUE and evaluation rules are copied.
 - `programme_source_id` keeps the provenance. The source programme is never modified.
+- Rows are copied with `replicate()`: `statut_donnees`, `anomalies` and `valeurs_importees` keep their JSON form. Before 2026-12-05, copying through `create()` double-encoded `anomalies` into a JSON string; programmes duplicated before then may hold that string and should be checked. Corrections are not copied: they belong to the source rows.
 - Duplicating twice into the same (specialty, year, level) returns a 422.
 
 Interfaces:
