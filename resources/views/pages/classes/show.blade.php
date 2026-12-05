@@ -340,7 +340,7 @@ new #[Title('Détail de la classe')] class extends Component {
         </form>
     </flux:modal>
 
-    <x-ui.confirm-modal name="classe-statut" :title="$classe->actif ? 'Archiver cette classe ?' : 'Réactiver cette classe ?'" wire:click="changerStatut">
+    <x-ui.confirm-modal name="classe-statut" :title="$classe->actif ? 'Archiver cette classe ?' : 'Réactiver cette classe ?'" :confirm-label="$classe->actif ? 'Archiver' : 'Réactiver'" wire:click="changerStatut">
         @if ($classe->actif)
             La classe {{ $classe->code }} n'acceptera plus de nouvelle inscription. Son historique, ses étudiants et leurs notes sont conservés.
             L'archivage est refusé tant que des inscriptions actives y sont ouvertes.
