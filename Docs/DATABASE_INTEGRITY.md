@@ -44,6 +44,6 @@ The "last active super administrator" rule is cross-row, so it is enforced in `R
 ## Application-level checks (cross-table, so not expressible as a simple constraint)
 
 - A class programme must belong to the year of the registration.
-- The structure is frozen depending on the programme status.
+- The structure is frozen depending on the programme status. The draft editor is stricter (`brouillon` / `a_corriger` only) and re-checks the status under the programme row lock. It relies on the existing unique constraints (`unites_enseignement_programme_code_unique`, `programme_matieres_unite_matiere_unique`, `programme_matieres_unite_ordre_unique`, `programmes_specialite_annee_niveau_unique`) and `RESTRICT` foreign keys; no migration was added.
 - Archiving is refused while registrations are active.
 - A registration that carries grades cannot be cancelled.

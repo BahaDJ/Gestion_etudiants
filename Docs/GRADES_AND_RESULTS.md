@@ -34,6 +34,7 @@ Toutes les routes sont sous `/api`, protégées par la session (garde `web`, coo
 | GET | `/api/enseignants` | Liste non paginée (`id, nom, prenom, actif`), filtre `actif`. Aucun e-mail exposé. |
 | GET | `/api/statistiques` | Compteurs (étudiants, matières, classes, programmes, notes par type, effectif par classe, points à traiter `a_traiter` : matières sans coefficient, étudiants sans note, programmes en brouillon ; 5 notes récentes) calculés par agrégats SQL. |
 
+| GET | `/api/programmes` | Paramètres ajoutés (optionnels) : `search` (spécialité ou intitulé source, ≤ 100 caractères) et `annee_universitaire_id`. Aucune route d'écriture du contenu d'un programme (l'éditeur de brouillon est une page). |
 | POST | `/api/programmes/{id}/statut` | Cycle de vie (D17) : `statut` (cible), `motif` (obligatoire pour `a_corriger`). Transition impossible → 422. |
 | POST | `/api/programmes/{id}/duplication` | `annee_universitaire_id` (année active), `specialite_id` facultatif → 201, nouveau brouillon. |
 | GET | `/api/programmes/{id}/journal` | Journal d'audit du programme (`action`, `auteur` = nom, `details`, `date`). |

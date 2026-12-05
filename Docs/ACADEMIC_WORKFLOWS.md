@@ -25,6 +25,25 @@ Interfaces:
 - UI: the "Cycle de vie" panel on the programme page.
 - API: `POST /api/programmes/{id}/statut`, `GET /api/programmes/{id}/journal`.
 
+## Draft programme editor — `EditionProgrammeService`
+
+The editor (`/programmes/{id}/edition`) changes a programme's identity (level, specialty, year), its UEs and its ECUEs. It is the only UI write path for programme content.
+
+| Rule | Behaviour |
+|---|---|
+| Editable statuses | **`brouillon` and `a_corriger` only**. `en_revue`, `approuve`, `valide` and `archive` are refused with a message. This is stricter than `structureModifiable()`, which still lets services edit an active programme under the grade lock (D17, unchanged). |
+| Concurrency | Each operation locks the programme row (`FOR UPDATE`, the same lock as `changerStatut`) and re-reads its status inside the transaction. A submission for review cannot slip in between the check and the write. |
+| Validation | Done once, in `ProgrammeService` (shared UE rules, existing ECUE rules). Semester must belong to the level; changing the level is refused while UEs fall outside it. Unique UE code per programme, unique subject and order per UE, unique (specialty, year, level). Coefficient > 0 with two decimals at most, hours ≥ 0, credits 0–60. These are the existing technical limits, not academic rules. Blank values stay NULL (never 0). |
+| Deletions | A UE is deleted only when it is empty. An ECUE is removed with its evaluation rules, and refused when grades or teacher assignments reference it. The subject (`matieres`) itself is never deleted. |
+| Correction workflow | `a_corriger` → edit in the editor → submit again (`en_revue`) from the programme page. |
+| Creation | "Nouveau brouillon" on the programme list (`ProgrammeService::creer`): level required, specialty and year optional until approval. |
+
+Not editable in the editor: evaluation rules (weights), `statut_donnees` / anomalies of imported data (D12 pending), source codes.
+
+Audit (target = the programme, shown in the lifecycle panel): `programme.cree`, `programme.modifie` (field names), `programme.unite_ajoutee`, `programme.unite_modifiee`, `programme.unite_supprimee`, `programme.ecue_ajoutee`, `programme.ecue_modifiee`, `programme.ecue_retiree` (with the number of rules removed). Status changes remain `programme.statut`.
+
+Authorization: `programmes.gerer` (academic administrator). Coordinators stay read-only on their assigned programmes (pending decision). There is no JSON write endpoint for programme content.
+
 ## Programme duplication (D01) — `ProgrammeService::dupliquer`
 
 - Creates a new `brouillon` in the target year (active years only). UE, ECUE and evaluation rules are copied.

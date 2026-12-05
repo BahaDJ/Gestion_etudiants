@@ -19,7 +19,7 @@
 | Role | Permissions | Scope |
 |---|---|---|
 | `super_admin` | Accounts (view, manage), assign all roles | System only: **no academic right on its own**. |
-| `admin_academique` | Students, registrations, grades, structure, all programmes (full lifecycle), statistics, view accounts, assign academic roles | All academic resources. |
+| `admin_academique` | Students, registrations, grades, structure, all programmes (draft creation and editing, full lifecycle), statistics, view accounts, assign academic roles | All academic resources. |
 | `scolarite` | Students, registrations, view grades, view structure, statistics | All students. Cannot enter grades or touch programmes. |
 | `coordinateur` | `programmes.coordonner` | **Only the programmes assigned in `programme_coordinateurs`**: view, journal, submit for review. Never approves, validates, archives or duplicates. |
 | `enseignant` | `affectations.voir_siennes` | Only the assignments of the linked teacher record (`/api/mes-affectations`). |
@@ -88,6 +88,7 @@ Session listing and deletion need `SESSION_DRIVER=database` (the configured valu
 | Forged id (IDOR) | Coordinator gets 403 on another programme's API, page and journal | `RbacTest` |
 | Previous teacher restrictions | Unchanged behaviour | `CompteEnseignantTest` (unchanged, passing) |
 | Teacher management by a registrar, coordinator, teacher or super admin | `EnseignantPolicy` (`structure.voir` / `structure.gerer`); the linked account's identity is shown only with `utilisateurs.voir`; API detail exposes `compte_lie` only | `EnseignantApiTest`, `EnseignantsPageTest` |
+| Draft editing by a coordinator, registrar, super admin, teacher or student | `ProgrammePolicy::modifier` / `create` (`programmes.gerer`), checked on mount and on every action; status re-checked under lock by `EditionProgrammeService`; UE / ECUE identifiers scoped to the programme (404 otherwise) | `EditionProgrammeTest`, `EditionProgrammePageTest` |
 | Class management by a registrar, coordinator or super admin | `ClassePolicy` (`structure.voir` / `structure.gerer`); student list also needs `etudiants.voir` | `ClasseApiTest`, `ClassesPageTest` |
 
 ## Not covered yet

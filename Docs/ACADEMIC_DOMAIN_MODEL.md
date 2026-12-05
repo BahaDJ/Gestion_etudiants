@@ -9,7 +9,7 @@ State as implemented on 2026-12-04. Decisions referenced as Dxx are in `ACADEMIC
 | `AnneeUniversitaire` (`annees_universitaires`) | Academic year | `AAAA-AAAA` label, `date_fin > date_debut` (CHECK). |
 | `Specialite` (`specialites`) | Specialty | Created manually by an administrator (D06); never created by the import. |
 | `Programme` (`programmes`) | Curriculum of one level, for one specialty and one year | Lifecycle `brouillon → en_revue ⇄ a_corriger → approuve → valide → archive` (D17). Specialty and year are mandatory from `approuve` on (CHECK). Unique (specialty, year, level). `programme_source_id` = provenance of a duplicated programme (D01). |
-| `UniteEnseignement` (`unites_enseignement`) | UE | Semester must match the level; code unique per programme. |
+| `UniteEnseignement` (`unites_enseignement`) | UE | Semester must match the level; code unique per programme. Edited in the draft editor while the programme is `brouillon` or `a_corriger`; deleted only when empty. |
 | `ProgrammeMatiere` (`programme_matieres`) | ECUE: one subject inside one UE | Hours stay NULL when unknown (D13); source codes and annex titles are kept (D14). |
 | `RegleEvaluation` (`regles_evaluation`) | Component weight of an ECUE | Total 100 required for a `verifie` configuration; only `verifie` is calculable (D15). |
 | `Classe` (`classes`) | Cohort | Attached only to a `valide` programme. |

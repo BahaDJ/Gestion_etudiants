@@ -8,6 +8,18 @@ vendor/bin/pint --dirty --format agent
 vendor/bin/phpstan analyse --memory-limit=1G            # composer types:check runs out of memory without it on some machines
 ```
 
+## State on 2026-12-05 (after the draft programme editor)
+
+| Check | Result |
+|---|---|
+| Baseline before the work | 586 / 586 (2,922 assertions), PHPStan 13, re-run and confirmed. |
+| Pest | **615 / 615** (3,079 assertions); 29 new tests in `tests/Feature/Academique/EditionProgrammeTest.php` and `tests/Feature/Ui/EditionProgrammePageTest.php`. |
+| PHPStan level 7 | 13 errors, the same pre-existing set (`CreateAdminUser`, `AffectationEnseignantController` ×2, `NoteResource`, `AffectationEnseignantService` ×3, `EtudiantService` ×2, `MatiereService` ×2, `NoteService`, `ReglesFormulaire`). |
+| Pint | Clean on every changed file. `pint --test` on the whole repository still fails on `app/Services/Import/ImportProgrammeOfficielService.php` (pre-existing), so `composer test` fails at its first step. |
+| JavaScript tests | None in the project. |
+| Migrations | None added. |
+| Browser | Not checked: no browser automation in this environment. |
+
 ## State on 2026-12-05 (after teacher management)
 
 | Check | Result |
