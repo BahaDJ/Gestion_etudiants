@@ -22,6 +22,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('classes', 'pages::classes.index')->name('classes.index');
         Route::livewire('classes/{classe}', 'pages::classes.show')->whereNumber('classe')->name('classes.show');
 
+        Route::livewire('enseignants', 'pages::enseignants.index')->name('enseignants.index');
+        Route::livewire('enseignants/{enseignant}', 'pages::enseignants.show')->whereNumber('enseignant')->name('enseignants.show');
+
         Route::livewire('programmes', 'pages::programmes.index')->name('programmes.index');
         Route::livewire('programmes/{programme}', 'pages::programmes.show')->whereNumber('programme')->name('programmes.show');
 

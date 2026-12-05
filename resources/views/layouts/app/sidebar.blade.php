@@ -40,7 +40,7 @@
                     </flux:sidebar.group>
                 @endif
 
-                @if ($u->can('viewAny', App\Models\Programme::class) || $u->can('viewAny', App\Models\Classe::class))
+                @if ($u->can('viewAny', App\Models\Programme::class) || $u->can('viewAny', App\Models\Classe::class) || $u->can('viewAny', App\Models\Enseignant::class))
                     <flux:sidebar.group heading="Académique" class="grid">
                         @can('viewAny', App\Models\Programme::class)
                             <flux:sidebar.item icon="academic-cap" :href="route('programmes.index')" :current="request()->routeIs('programmes.*')" wire:navigate>
@@ -50,6 +50,11 @@
                         @can('viewAny', App\Models\Classe::class)
                             <flux:sidebar.item icon="rectangle-group" :href="route('classes.index')" :current="request()->routeIs('classes.*')" wire:navigate>
                                 Classes
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('viewAny', App\Models\Enseignant::class)
+                            <flux:sidebar.item icon="user-circle" :href="route('enseignants.index')" :current="request()->routeIs('enseignants.*')" wire:navigate>
+                                Enseignants
                             </flux:sidebar.item>
                         @endcan
                     </flux:sidebar.group>
