@@ -50,6 +50,24 @@ it('rejects malformed or impossible dates', function (): void {
     }
 });
 
+it('accepts a real leap day and rejects a non-existent one', function (): void {
+    $configuration = ProgrammeMatiere::factory()->create();
+    $enseignant = Enseignant::factory()->create();
+
+    // 2104 est bissextile ; 2100 ne l'est pas.
+    expect(serviceAffectationsAcad()->affecter($configuration, $enseignant, '2104-02-29')->date_debut->toDateString())->toBe('2104-02-29');
+    expect(fn () => serviceAffectationsAcad()->affecter(ProgrammeMatiere::factory()->create(), $enseignant, '2100-02-29'))->toThrow(ValidationException::class);
+});
+
+it('rejects dates with extra characters or single-digit parts', function (): void {
+    $configuration = ProgrammeMatiere::factory()->create();
+    $enseignant = Enseignant::factory()->create();
+
+    foreach (['2100-9-1', '2100-09-01 ', '2100-09-01T00:00:00', '2100-09-011', ''] as $date) {
+        expect(fn () => serviceAffectationsAcad()->affecter($configuration, $enseignant, $date))->toThrow(ValidationException::class);
+    }
+});
+
 it('rejects an inactive teacher', function (): void {
     $configuration = ProgrammeMatiere::factory()->create();
 

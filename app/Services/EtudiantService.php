@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\EtudiantNonSupprimableException;
 use App\Http\Requests\IndexEtudiantRequest;
+use App\Models\Classe;
 use App\Models\Etudiant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
@@ -22,7 +23,7 @@ class EtudiantService
     private const PER_PAGE_DEFAUT = 15;
 
     /**
-     * @param  array{search?: ?string, classe_id?: int|string|null, sort_by?: string, sort_dir?: string, per_page?: int|string}  $filtres  Filtres déjà validés (IndexEtudiantRequest).
+     * @param  array{search?: ?string, classe_id?: int|string|null, sans_note?: bool|int|string|null, sort_by?: string, sort_dir?: string, per_page?: int|string}  $filtres  Filtres déjà validés (IndexEtudiantRequest).
      * @return LengthAwarePaginator<int, Etudiant>
      */
     public function paginer(array $filtres): LengthAwarePaginator
@@ -43,6 +44,8 @@ class EtudiantService
                 filled($filtres['search'] ?? null),
                 fn (Builder $query) => $this->appliquerRecherche($query, (string) $filtres['search'])
             )
+            // Étudiants sans aucune note (indicateur « À traiter » du tableau de bord).
+            ->when((bool) ($filtres['sans_note'] ?? false), fn (Builder $query) => $query->doesntHave('notes'))
             ->orderBy($tri, $sens)
             ->orderBy('id', $sens)
             ->paginate((int) ($filtres['per_page'] ?? self::PER_PAGE_DEFAUT))
@@ -69,7 +72,17 @@ class EtudiantService
      */
     public function modifier(Etudiant $etudiant, array $donnees): Etudiant
     {
-        $etudiant->update(Arr::only($donnees, self::CHAMPS_MODIFIABLES));
+        DB::transaction(function () use ($etudiant, $donnees): void {
+            $modifications = Arr::only($donnees, self::CHAMPS_MODIFIABLES);
+
+            // Un étudiant inscrit change de classe par transfert d'inscription : l'historique est conservé (D08).
+            if (isset($modifications['classe_id']) && (int) $modifications['classe_id'] !== $etudiant->classe_id && $etudiant->inscriptionActive()->exists()) {
+                app(InscriptionService::class)->changerClasse($etudiant, Classe::query()->findOrFail((int) $modifications['classe_id']));
+                unset($modifications['classe_id']);
+            }
+
+            $etudiant->update($modifications);
+        });
 
         return $this->charger($etudiant->refresh());
     }
@@ -105,9 +118,12 @@ class EtudiantService
     }
 
     /**
+     * Recherche (nom, prénom, e-mail, nom complet, code de classe) : partagée par la liste des étudiants,
+     * le filtre des notes et le choix d'un étudiant dans le formulaire de note.
+     *
      * @param  Builder<Etudiant>  $query
      */
-    private function appliquerRecherche(Builder $query, string $terme): void
+    public function appliquerRecherche(Builder $query, string $terme): void
     {
         $motif = '%'.addcslashes(trim($terme), '%_\\').'%';
 

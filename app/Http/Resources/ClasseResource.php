@@ -21,6 +21,7 @@ class ClasseResource extends JsonResource
             'code' => $this->code,
             'nom' => $this->nom,
             'actif' => $this->actif,
+            'programme_id' => $this->programme_id,
         ];
     }
 }

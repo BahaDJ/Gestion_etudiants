@@ -323,3 +323,13 @@ it('refuses with 409 to delete a student who has grades and keeps all records', 
     $this->assertDatabaseHas('etudiants', ['id' => $etudiant->id]);
     expect(Note::query()->where('etudiant_id', $etudiant->id)->count())->toBe(3);
 });
+
+it('filters students without any grade', function (): void {
+    $sansNote = Etudiant::factory()->create();
+    Note::factory()->create();
+
+    $this->getJson(route('api.etudiants.index', ['sans_note' => 1]))
+        ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $sansNote->id);
+    $this->getJson(route('api.etudiants.index'))->assertOk()->assertJsonCount(2, 'data');
+    $this->getJson(route('api.etudiants.index', ['sans_note' => 'peut-etre']))->assertUnprocessable()->assertJsonValidationErrors('sans_note');
+});

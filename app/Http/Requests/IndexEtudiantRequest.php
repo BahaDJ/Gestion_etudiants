@@ -24,6 +24,7 @@ class IndexEtudiantRequest extends FormRequest
         return [
             'search' => ['sometimes', 'nullable', 'string', 'max:100'],
             'classe_id' => ['bail', 'sometimes', 'nullable', 'integer', 'exists:classes,id'],
+            'sans_note' => ['sometimes', 'boolean'],
             'sort_by' => ['sometimes', 'string', Rule::in(self::TRIS_AUTORISES)],
             'sort_dir' => ['sometimes', 'string', Rule::in(['asc', 'desc'])],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],

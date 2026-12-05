@@ -7,6 +7,7 @@ use App\Models\AffectationEnseignant;
 use App\Models\Enseignant;
 use App\Models\ProgrammeMatiere;
 use Carbon\CarbonInterface;
+use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -193,10 +194,47 @@ class AffectationEnseignantService
             return Carbon::instance($valeur)->startOfDay();
         }
 
-        if (! Carbon::hasFormat($valeur, 'Y-m-d')) {
-            throw ValidationException::withMessages([$champ => ['La date doit être une date valide au format AAAA-MM-JJ.']]);
+        return $this->dateExacte($valeur)
+            ?? throw ValidationException::withMessages([$champ => ['La date doit être une date valide au format AAAA-MM-JJ.']]);
+    }
+
+    /**
+     * Date au format exact AAAA-MM-JJ, ou null. Carbon::hasFormat() ne contrôle que la forme (deux chiffres
+     * pour le mois et le jour) et createFromFormat() « déborde » silencieusement (30 février → 2 mars,
+     * mois 13 → janvier suivant) : on exige donc que la date relue soit strictement identique à la saisie.
+     */
+    private function dateExacte(string $valeur): ?Carbon
+    {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', $valeur) !== 1) {
+            return null;
         }
 
-        return Carbon::createFromFormat('!Y-m-d', $valeur);
+        try {
+            $date = Carbon::createFromFormat('!Y-m-d', $valeur);
+        } catch (InvalidFormatException) {
+            return null;
+        }
+
+        return $date !== false && $date->format('Y-m-d') === $valeur ? $date : null;
+    }
+
+    /**
+     * Affectations en vigueur aujourd'hui (ou à la date donnée) pour plusieurs matières de programme,
+     * en une seule requête, indexées par programme_matiere_id.
+     *
+     * @param  list<int>  $programmeMatiereIds
+     * @return Collection<int, AffectationEnseignant>
+     */
+    public function enVigueurPourMatieres(array $programmeMatiereIds, CarbonInterface|string|null $date = null): Collection
+    {
+        $jour = ($date === null ? Carbon::today() : $this->date($date, 'date'))->toDateString();
+
+        return AffectationEnseignant::query()
+            ->with('enseignant')
+            ->whereIn('programme_matiere_id', $programmeMatiereIds)
+            ->where('date_debut', '<=', $jour)
+            ->where(fn ($requete) => $requete->whereNull('date_fin')->orWhere('date_fin', '>=', $jour))
+            ->get()
+            ->keyBy('programme_matiere_id');
     }
 }

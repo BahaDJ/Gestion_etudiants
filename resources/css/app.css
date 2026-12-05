@@ -11,28 +11,87 @@
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 
-    --color-zinc-50: #fafafa;
-    --color-zinc-100: #f5f5f5;
-    --color-zinc-200: #e5e5e5;
-    --color-zinc-300: #d4d4d4;
-    --color-zinc-400: #a3a3a3;
-    --color-zinc-500: #737373;
-    --color-zinc-600: #525252;
-    --color-zinc-700: #404040;
-    --color-zinc-800: #262626;
-    --color-zinc-900: #171717;
-    --color-zinc-950: #0a0a0a;
+    /*
+     * Design system — voir docs/DESIGN_SYSTEM.md. Toute couleur de l'interface vient de ces jetons.
+     *
+     * Neutres : gris légèrement bleutés. Ils remplacent l'échelle « zinc » utilisée par Flux,
+     * ce qui teinte d'un coup tous les composants (champs, bordures, textes secondaires).
+     */
+    --color-zinc-50: #f7f8fa;
+    --color-zinc-100: #eef1f5;
+    --color-zinc-200: #e2e6ed;
+    --color-zinc-300: #cdd3dd;
+    --color-zinc-400: #9aa3b2;
+    --color-zinc-500: #646f82;
+    --color-zinc-600: #4d5768;
+    --color-zinc-700: #384152;
+    --color-zinc-800: #252c3a;
+    --color-zinc-900: #171c27;
+    --color-zinc-950: #0e121a;
 
-    --color-accent: var(--color-neutral-800);
-    --color-accent-content: var(--color-neutral-800);
+    /* Flux utilise aussi deux teintes « gray » (fil d'Ariane, boutons) : alignées sur les neutres. */
+    --color-gray-500: var(--color-zinc-500);
+    --color-gray-800: var(--color-zinc-800);
+
+    /* Primaire : bleu académique, profond et peu saturé. Consommé par Flux via --color-accent. */
+    --color-brand-50: #eef3fb;
+    --color-brand-100: #dbe5f6;
+    --color-brand-200: #bccfee;
+    --color-brand-300: #8eade0;
+    --color-brand-400: #5f86cd;
+    --color-brand-500: #3f67b8;
+    --color-brand-600: #30529c;
+    --color-brand-700: #29447f;
+    --color-brand-800: #243a69;
+    --color-brand-900: #1f3157;
+    --color-brand-950: #131e38;
+
+    /* Secondaire : sarcelle, réservée aux accents ponctuels (logo, seconde série de graphique). */
+    --color-secondary-50: #edf8f6;
+    --color-secondary-100: #d3eeea;
+    --color-secondary-300: #72c2b7;
+    --color-secondary-500: #2a887c;
+    --color-secondary-600: #206e65;
+    --color-secondary-700: #1d5953;
+
+    --color-accent: var(--color-brand-600);
+    --color-accent-content: var(--color-brand-700);
     --color-accent-foreground: var(--color-white);
+
+    /* Surfaces (redéfinies en thème sombre plus bas). */
+    --color-canvas: #f1f3f7;
+    --color-surface: var(--color-white);
+    --color-surface-muted: var(--color-zinc-50);
+    --color-line: var(--color-zinc-200);
+
+    /* Sémantique : texte de statut (réussite, alerte, erreur, information). */
+    --color-success: #13795b;
+    --color-warning: #a15c07;
+    --color-danger: #b42318;
+    --color-info: #1f6fa8;
+    /* Fond d'un élément d'alerte (encadré d'anomalie, point à traiter) : texte en `warning` ou plus foncé. */
+    --color-warning-soft: #fffbeb;
+
+    --radius-card: 0.625rem;
+    --shadow-card: 0 1px 2px 0 rgb(16 24 40 / 0.05), 0 1px 3px 0 rgb(16 24 40 / 0.03);
 }
 
 @layer theme {
     .dark {
-        --color-accent: var(--color-white);
-        --color-accent-content: var(--color-white);
-        --color-accent-foreground: var(--color-neutral-800);
+        --color-accent: var(--color-brand-500);
+        --color-accent-content: var(--color-brand-300);
+        --color-accent-foreground: var(--color-white);
+
+        --color-canvas: var(--color-zinc-950);
+        --color-surface: var(--color-zinc-900);
+        --color-surface-muted: color-mix(in oklab, var(--color-zinc-800) 55%, var(--color-zinc-900));
+        --color-line: var(--color-zinc-800);
+
+        --color-success: #4fd1a5;
+        --color-warning: #f5b454;
+        --color-danger: #f8877d;
+        --color-info: #7cc0ef;
+        --color-warning-soft: color-mix(in oklab, #f5b454 10%, var(--color-zinc-900));
     }
 }
 
@@ -43,7 +102,7 @@
     ::before,
     ::backdrop,
     ::file-selector-button {
-        border-color: var(--color-gray-200, currentColor);
+        border-color: var(--color-line, currentColor);
     }
 }
 
@@ -64,3 +123,84 @@ select:focus[data-flux-control] {
 /* \[:where(&)\]:size-4 {
     @apply size-4;
 } */
+
+/*
+ * Composants applicatifs. Hors @layer : ces règles priment sur les utilitaires internes de Flux
+ * (ex. « first:ps-0 » des tableaux), sans « ! » ni surcharge page par page.
+ */
+
+/* Titres : un cran plus appuyés que le texte courant, pour la hiérarchie. */
+[data-flux-heading] {
+    font-weight: 600;
+    letter-spacing: -0.011em;
+}
+
+.app-card {
+    border: 1px solid var(--color-line);
+    background-color: var(--color-surface);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+}
+
+/* Barre de filtres en tête de carte, pied de carte (pagination), encadré secondaire. */
+.app-toolbar {
+    border-bottom: 1px solid var(--color-line);
+    padding: 1rem;
+}
+
+.app-card-footer {
+    border-top: 1px solid var(--color-line);
+    padding: 0.75rem 1.25rem;
+}
+
+.app-panel {
+    border: 1px solid var(--color-line);
+    border-radius: 0.5rem;
+    background-color: var(--color-surface-muted);
+    padding: 1rem;
+}
+
+/* Tableaux dans une carte : marges alignées sur la carte, en-têtes distincts, survol des lignes. */
+.app-card [data-flux-column]:first-child,
+.app-card [data-flux-cell]:first-child {
+    padding-inline-start: 1.25rem;
+}
+
+.app-card [data-flux-column]:last-child,
+.app-card [data-flux-cell]:last-child {
+    padding-inline-end: 1.25rem;
+}
+
+.app-card [data-flux-column] {
+    background-color: var(--color-surface-muted);
+    padding-block: 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--color-zinc-500);
+    border-color: var(--color-line);
+}
+
+.dark .app-card [data-flux-column] {
+    color: var(--color-zinc-400);
+}
+
+.app-card [data-flux-row]:hover > [data-flux-cell] {
+    background-color: color-mix(in oklab, var(--color-surface-muted) 70%, transparent);
+}
+
+/* Barre latérale de marque : bleu nuit en thème clair ; ses composants Flux y prennent leurs variantes sombres. */
+.app-sidebar {
+    background-color: var(--color-brand-950);
+    border-inline-end: 1px solid var(--color-brand-900);
+}
+
+.dark .app-sidebar {
+    background-color: #0a0e16;
+    border-color: var(--color-zinc-800);
+}
+
+.tabular {
+    font-variant-numeric: tabular-nums;
+}

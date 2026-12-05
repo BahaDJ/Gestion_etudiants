@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * @property int $etudiant_id
  * @property int $matiere_id
  * @property int|null $programme_matiere_id
+ * @property int|null $inscription_id
  * @property numeric-string $valeur
  * @property TypeNote $type
  * @property Carbon|null $created_at
@@ -23,7 +24,7 @@ use Illuminate\Support\Carbon;
  * @property-read Matiere $matiere
  * @property-read ProgrammeMatiere|null $programmeMatiere
  */
-#[Fillable(['etudiant_id', 'matiere_id', 'programme_matiere_id', 'valeur', 'type'])]
+#[Fillable(['etudiant_id', 'matiere_id', 'programme_matiere_id', 'inscription_id', 'valeur', 'type'])]
 class Note extends Model
 {
     /** @use HasFactory<NoteFactory> */
@@ -65,5 +66,15 @@ class Note extends Model
     public function programmeMatiere(): BelongsTo
     {
         return $this->belongsTo(ProgrammeMatiere::class);
+    }
+
+    /**
+     * Inscription active au moment de la saisie (D08) ; null pour une note antérieure aux inscriptions.
+     *
+     * @return BelongsTo<Inscription, $this>
+     */
+    public function inscription(): BelongsTo
+    {
+        return $this->belongsTo(Inscription::class);
     }
 }

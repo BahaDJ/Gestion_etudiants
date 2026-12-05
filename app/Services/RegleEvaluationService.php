@@ -37,6 +37,7 @@ class RegleEvaluationService
         StatutEvaluation $statut = StatutEvaluation::Verifie,
     ): ProgrammeMatiere {
         $centiemes = $this->valider($poidsParComposante, $statut);
+        app(ProgrammeService::class)->verifierStructureModifiable($programmeMatiere->unite->programme);
 
         return DB::transaction(function () use ($programmeMatiere, $centiemes, $statut): ProgrammeMatiere {
             // Verrou : sérialise les modifications concurrentes de la même configuration.

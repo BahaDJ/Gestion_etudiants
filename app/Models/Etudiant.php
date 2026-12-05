@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Enums\StatutInscription;
 use Database\Factories\EtudiantFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -40,5 +42,23 @@ class Etudiant extends Model
     public function notes(): HasMany
     {
         return $this->hasMany(Note::class);
+    }
+
+    /**
+     * Historique d'inscription (D08), du plus récent au plus ancien.
+     *
+     * @return HasMany<Inscription, $this>
+     */
+    public function inscriptions(): HasMany
+    {
+        return $this->hasMany(Inscription::class)->orderByDesc('date_debut')->orderByDesc('id');
+    }
+
+    /**
+     * @return HasOne<Inscription, $this>
+     */
+    public function inscriptionActive(): HasOne
+    {
+        return $this->hasOne(Inscription::class)->where('statut', StatutInscription::Active->value);
     }
 }

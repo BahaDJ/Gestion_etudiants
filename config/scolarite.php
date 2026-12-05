@@ -31,4 +31,11 @@ return [
         ['seuil' => 10, 'libelle' => 'Passable'],
     ],
 
+    // Cycle de vie des programmes (D17). Provisoire : aucune règle officielle d'approbation n'est connue.
+    // false : un administrateur peut activer directement un programme complet (approbateur unique, journalisé).
+    // true : l'activation exige le parcours brouillon → en revue → approuvé → actif.
+    'programmes' => [
+        'revue_obligatoire' => (bool) env('SCOLARITE_REVUE_PROGRAMME_OBLIGATOIRE', false),
+    ],
+
 ];

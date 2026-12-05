@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
@@ -16,6 +17,7 @@ use Illuminate\Support\Carbon;
  * @property string $prenom
  * @property string $email
  * @property bool $actif
+ * @property int|null $user_id Compte lié (D09) ; jamais affectable en masse.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -58,5 +60,15 @@ class Enseignant extends Model
     public function scopeActifs(Builder $query): Builder
     {
         return $query->where('actif', true);
+    }
+
+    /**
+     * Compte utilisateur lié (D09).
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 }

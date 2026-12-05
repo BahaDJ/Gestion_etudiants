@@ -1,0 +1,33 @@
+# Testing and validation
+
+## Commands
+
+```bash
+php artisan test --compact                               # full suite (real PostgreSQL)
+vendor/bin/pint --dirty --format agent
+vendor/bin/phpstan analyse --memory-limit=1G            # composer types:check runs out of memory without it on some machines
+```
+
+## State on 2026-12-04
+
+| Check | Result |
+|---|---|
+| Pest | **523 / 523** (2,527 assertions). There were 494 before this milestone; nothing was removed or weakened. |
+| Pint (changed files) | Passes. `pint --test` on the whole repo still fails on 2 committed files that pre-date this work. |
+| PHPStan level 7 | **13 errors, the same as before**: none is in the new code. Their attribution is in `POST_IMPLEMENTATION_REVIEW.md` §5. |
+| Migrations | Up, down, then up again on the test database. |
+| `composer test` (full pipeline) | **Fails**, because of the pre-existing PHPStan and Pint issues. |
+
+## New test files
+
+| File | Covers |
+|---|---|
+| `tests/Feature/Academique/InscriptionTest.php` | Registration, refusals (double active registration, year inconsistency), DB constraints, class transfer keeping the history, closing and cancelling, the initialisation command with a dry run, the API and its admin-only access. |
+| `tests/Feature/Academique/CycleVieProgrammeTest.php` | Valid and invalid transitions, the audit log, the archive guard, the mandatory review option, the frozen structure, duplication (deep copy, source untouched, duplicate refused), the API and its permissions. |
+| `tests/Feature/Academique/CompteEnseignantTest.php` | Linking (role, uniqueness, no mass assignment, `SET NULL` on account deletion), teacher isolation on `/api/mes-affectations`, the admin API. |
+| `tests/Feature/Ui/WorkflowsAcademiquesPageTest.php` | The Livewire components: registration and service errors, IDOR on closing, the transition journal, a forbidden transition, duplication with redirect, access refused to a non-admin. |
+
+## Not verified
+
+- **Visual rendering of the two new panels.** The components are tested through their HTML output, but no screenshot was taken and no real browser was used. The modals and the radio group in particular are unchecked.
+- Concurrency: the database guarantees are tested, but not parallel requests.

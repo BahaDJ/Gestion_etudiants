@@ -6,9 +6,7 @@ use App\Models\Programme;
 use App\Models\User;
 
 /**
- * Le catalogue des programmes (y compris les brouillons issus de l'import) est réservé aux administrateurs.
- * Aucun droit de lecture n'est accordé aux enseignants tant que la décision D09 (compte enseignant lié à
- * un enseignant) n'est pas prise.
+ * Programmes : lecture et cycle de vie réservés aux administrateurs (D17, approbateur unique provisoire).
  */
 class ProgrammePolicy
 {
@@ -18,6 +16,16 @@ class ProgrammePolicy
     }
 
     public function view(User $user, Programme $programme): bool
+    {
+        return $user->isAdmin();
+    }
+
+    public function changerStatut(User $user, Programme $programme): bool
+    {
+        return $user->isAdmin();
+    }
+
+    public function dupliquer(User $user, Programme $programme): bool
     {
         return $user->isAdmin();
     }

@@ -6,12 +6,15 @@ use App\Enums\Niveau;
 use App\Enums\RegimeEvaluation;
 use App\Enums\StatutProgramme;
 use App\Exceptions\ConflitAcademiqueException;
+use App\Models\AnneeUniversitaire;
 use App\Models\Classe;
+use App\Models\Inscription;
 use App\Models\Matiere;
 use App\Models\Programme;
 use App\Models\ProgrammeMatiere;
 use App\Models\UniteEnseignement;
 use Illuminate\Database\QueryException;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -27,6 +30,8 @@ use Illuminate\Validation\ValidationException;
  */
 class ProgrammeService
 {
+    public function __construct(private readonly JournalAuditService $journal) {}
+
     private const CHAMPS_PROGRAMME = ['specialite_id', 'annee_universitaire_id', 'niveau'];
 
     private const CHAMPS_UNITE = ['code', 'intitule', 'semestre', 'credits', 'coefficient', 'optionnelle', 'regime'];
@@ -59,7 +64,86 @@ class ProgrammeService
     }
 
     /**
-     * Passe un programme à « valide » : exige spécialité et année, et au moins une UE.
+     * Fait suivre au programme une transition du cycle de vie (D17) : brouillon → en revue → (à corriger)
+     * → approuvé → actif (« valide ») → archivé. Chaque transition est journalisée.
+     *
+     * @throws ValidationException
+     */
+    public function changerStatut(Programme $programme, StatutProgramme $cible, ?string $motif = null): Programme
+    {
+        return DB::transaction(function () use ($programme, $cible, $motif): Programme {
+            $verrouille = Programme::query()->whereKey($programme->getKey())->lockForUpdate()->firstOrFail();
+            $ancien = $verrouille->statut;
+
+            if (! $ancien->peutPasserA($cible)) {
+                throw ValidationException::withMessages(['statut' => ["Transition impossible : « {$ancien->libelle()} » → « {$cible->libelle()} »."]]);
+            }
+
+            if ($cible === StatutProgramme::ACorriger && blank($motif)) {
+                throw ValidationException::withMessages(['motif' => ['Le motif est obligatoire pour demander une correction.']]);
+            }
+
+            if (in_array($cible, [StatutProgramme::Approuve, StatutProgramme::Valide], true)) {
+                $this->verifierCompletude($verrouille);
+            }
+
+            if ($cible === StatutProgramme::Archive && Inscription::query()->where('programme_id', $verrouille->id)->where('statut', 'active')->exists()) {
+                throw ValidationException::withMessages(['statut' => ['Ce programme a encore des inscriptions actives : il ne peut pas être archivé.']]);
+            }
+
+            $verrouille->update(['statut' => $cible]);
+            $this->journal->enregistrer('programme.statut', $verrouille, ['de' => $ancien->value, 'vers' => $cible->value, 'motif' => $motif]);
+
+            return $verrouille;
+        });
+    }
+
+    /**
+     * Copie un programme (UE, ECUE, règles d'évaluation) vers une année universitaire, en nouveau brouillon
+     * indépendant (D01). Le programme source n'est jamais modifié.
+     *
+     * @param  array{annee_universitaire_id: int|string, specialite_id?: int|string|null}  $donnees  Données validées (DupliquerProgrammeRequest).
+     *
+     * @throws ValidationException
+     */
+    public function dupliquer(Programme $source, array $donnees): Programme
+    {
+        $annee = AnneeUniversitaire::query()->findOrFail((int) $donnees['annee_universitaire_id']);
+        $specialiteId = filled($donnees['specialite_id'] ?? null) ? (int) $donnees['specialite_id'] : $source->specialite_id;
+
+        return $this->ecrire(function () use ($source, $annee, $specialiteId): Programme {
+            $copie = Programme::query()->create([
+                'specialite_id' => $specialiteId,
+                'annee_universitaire_id' => $annee->id,
+                'niveau' => $source->niveau,
+                'statut' => StatutProgramme::Brouillon,
+                'intitule_source' => $source->intitule_source,
+                'source_document' => $source->source_document,
+                'programme_source_id' => $source->id,
+            ]);
+
+            foreach ($source->unites()->with('matieres.regles')->get() as $unite) {
+                $nouvelleUnite = $copie->unites()->create(Arr::except($unite->getAttributes(), ['id', 'programme_id', 'created_at', 'updated_at']));
+
+                foreach ($unite->matieres as $configuration) {
+                    $nouvelleConfiguration = $nouvelleUnite->matieres()->create(Arr::except($configuration->getAttributes(), ['id', 'unite_enseignement_id', 'created_at', 'updated_at']));
+
+                    foreach ($configuration->regles as $regle) {
+                        $nouvelleConfiguration->regles()->create(Arr::only($regle->getAttributes(), ['composante_evaluation_id', 'poids']));
+                    }
+                }
+            }
+
+            $this->journal->enregistrer('programme.duplique', $copie, ['source_id' => $source->id, 'annee' => $annee->libelle]);
+
+            return $copie;
+        }, 'annee_universitaire_id');
+    }
+
+    /**
+     * Activation directe par un administrateur unique (workflow initial provisoire, D17) : depuis
+     * « brouillon », « à corriger » ou « approuvé » ; seulement depuis « approuvé » si
+     * scolarite.programmes.revue_obligatoire est activé. Exige spécialité, année et au moins une UE.
      *
      * @throws ValidationException
      */
@@ -68,15 +152,16 @@ class ProgrammeService
         return DB::transaction(function () use ($programme): Programme {
             $verrouille = Programme::query()->whereKey($programme->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($verrouille->specialite_id === null || $verrouille->annee_universitaire_id === null) {
-                throw ValidationException::withMessages(['statut' => ['Un programme ne peut être validé que rattaché à une spécialité et à une année universitaire.']]);
+            $depuis = config('scolarite.programmes.revue_obligatoire') ? [StatutProgramme::Approuve] : [StatutProgramme::Brouillon, StatutProgramme::ACorriger, StatutProgramme::Approuve];
+
+            if (! in_array($verrouille->statut, $depuis, true)) {
+                throw ValidationException::withMessages(['statut' => ["Un programme « {$verrouille->statut->libelle()} » ne peut pas être activé directement."]]);
             }
 
-            if (! $verrouille->unites()->exists()) {
-                throw ValidationException::withMessages(['statut' => ['Un programme sans unité d\'enseignement ne peut pas être validé.']]);
-            }
-
+            $this->verifierCompletude($verrouille);
+            $ancien = $verrouille->statut;
             $verrouille->update(['statut' => StatutProgramme::Valide]);
+            $this->journal->enregistrer('programme.statut', $verrouille, ['de' => $ancien->value, 'vers' => StatutProgramme::Valide->value, 'motif' => 'Activation directe (approbateur unique)']);
 
             return $verrouille;
         });
@@ -99,6 +184,8 @@ class ProgrammeService
             'regime' => ['nullable', Rule::enum(RegimeEvaluation::class)],
         ])->validate();
 
+        $this->verifierStructureModifiable($programme);
+
         if (! $programme->niveau->accepteSemestre((int) $valides['semestre'])) {
             throw ValidationException::withMessages([
                 'semestre' => ["Le semestre {$valides['semestre']} n'appartient pas au niveau {$programme->niveau->value}."],
@@ -118,6 +205,7 @@ class ProgrammeService
     public function ajouterMatiere(UniteEnseignement $unite, Matiere $matiere, array $donnees): ProgrammeMatiere
     {
         $valides = Validator::make($donnees, $this->reglesMatiere(requis: true))->validate();
+        $this->verifierStructureModifiable($unite->programme);
 
         return $this->ecrire(fn (): ProgrammeMatiere => ProgrammeMatiere::query()->create(
             Arr::only($valides, self::CHAMPS_MATIERE) + [
@@ -140,6 +228,7 @@ class ProgrammeService
     {
         $valides = Validator::make($donnees, $this->reglesMatiere(requis: false))->validate();
         $modifications = Arr::only($valides, self::CHAMPS_MATIERE);
+        $this->verifierStructureModifiable($programmeMatiere->unite->programme);
 
         return DB::transaction(function () use ($programmeMatiere, $modifications): ProgrammeMatiere {
             $verrouillee = ProgrammeMatiere::query()->whereKey($programmeMatiere->getKey())->lockForUpdate()->firstOrFail();
@@ -169,9 +258,44 @@ class ProgrammeService
             throw ValidationException::withMessages(['programme_id' => ['Seul un programme validé peut recevoir une classe.']]);
         }
 
-        $classe->update(['programme_id' => $programme->getKey()]);
+        return DB::transaction(function () use ($classe, $programme): Classe {
+            $classe->update(['programme_id' => $programme->getKey()]);
 
-        return $classe;
+            // Les inscriptions actives ouvertes avant le rattachement, pour l'année du programme, reçoivent ce programme.
+            Inscription::query()->where('classe_id', $classe->getKey())->where('statut', 'active')
+                ->whereNull('programme_id')->where('annee_universitaire_id', $programme->annee_universitaire_id)
+                ->update(['programme_id' => $programme->getKey()]);
+
+            $this->journal->enregistrer('classe.programme_rattache', $classe, ['programme_id' => $programme->getKey()]);
+
+            return $classe;
+        });
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function verifierCompletude(Programme $programme): void
+    {
+        if ($programme->specialite_id === null || $programme->annee_universitaire_id === null) {
+            throw ValidationException::withMessages(['statut' => ['Un programme ne peut être validé que rattaché à une spécialité et à une année universitaire.']]);
+        }
+
+        if (! $programme->unites()->exists()) {
+            throw ValidationException::withMessages(['statut' => ['Un programme sans unité d\'enseignement ne peut pas être validé.']]);
+        }
+    }
+
+    /**
+     * Un programme en revue, approuvé ou archivé a une structure figée (D17).
+     *
+     * @throws ValidationException
+     */
+    public function verifierStructureModifiable(Programme $programme): void
+    {
+        if (! $programme->statut->structureModifiable()) {
+            throw ValidationException::withMessages(['statut' => ["La structure d'un programme « {$programme->statut->libelle()} » ne peut pas être modifiée."]]);
+        }
     }
 
     /**
@@ -216,5 +340,39 @@ class ProgrammeService
 
             throw $exception;
         }
+    }
+
+    /**
+     * Liste paginée des programmes (lecture) : filtres optionnels « niveau » et « statut ».
+     *
+     * @param  array<string, mixed>  $filtres  Filtres déjà validés (IndexProgrammeRequest).
+     * @return LengthAwarePaginator<int, Programme>
+     */
+    public function paginer(array $filtres): LengthAwarePaginator
+    {
+        return Programme::query()
+            ->with(['specialite', 'anneeUniversitaire'])
+            ->withCount('unites')
+            ->when(filled($filtres['niveau'] ?? null), fn ($requete) => $requete->where('niveau', $filtres['niveau']))
+            ->when(filled($filtres['statut'] ?? null), fn ($requete) => $requete->where('statut', $filtres['statut']))
+            ->orderBy('niveau')
+            ->orderBy('id')
+            ->paginate((int) ($filtres['per_page'] ?? 15))
+            ->withQueryString();
+    }
+
+    /**
+     * Programme avec sa structure complète : unités, matières, règles d'évaluation.
+     */
+    public function charger(Programme $programme): Programme
+    {
+        return $programme->load([
+            'specialite',
+            'anneeUniversitaire',
+            'unites' => fn ($requete) => $requete->orderBy('semestre')->orderBy('code'),
+            'unites.matieres' => fn ($requete) => $requete->orderBy('ordre')->orderBy('id'),
+            'unites.matieres.matiere',
+            'unites.matieres.regles.composante',
+        ]);
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Niveau;
 use App\Models\Matiere;
 use App\Models\Programme;
 use App\Models\ProgrammeMatiere;
@@ -13,7 +14,7 @@ beforeEach(function (): void {
 
 it('lists programs with filters and pagination', function (): void {
     Programme::factory()->count(2)->create();
-    Programme::factory()->niveau(\App\Enums\Niveau::L3)->brouillon()->create();
+    Programme::factory()->niveau(Niveau::L3)->brouillon()->create();
 
     $this->getJson(route('api.programmes.index'))
         ->assertOk()
@@ -45,7 +46,8 @@ it('shows the full structure of an imported draft program with its review status
         ->assertJsonStructure(['data' => ['unites' => [['code', 'intitule', 'semestre', 'credits', 'coefficient', 'optionnelle', 'statut_donnees', 'anomalies', 'source_document', 'matieres' => [['id', 'ordre', 'matiere' => ['id', 'intitule'], 'code_ecue', 'heures_cours', 'coefficient', 'evaluation_statut', 'regles_evaluation', 'anomalies']]]]]]);
 
     $uef530 = collect($reponse->json('data.unites'))->firstWhere('code', 'UEF530');
-    expect($uef530['coefficient'])->toBe(1.0)->and($uef530['statut_donnees'])->toBe('a_confirmer');
+    // JSON n'a pas de type « décimal » : 1 et 1.0 sont le même nombre (PHP n'écrit pas « .0 » par défaut).
+    expect($uef530['coefficient'])->toEqual(1.0)->and($uef530['statut_donnees'])->toBe('a_confirmer');
 
     $ueo510 = collect($reponse->json('data.unites'))->firstWhere('code', 'UEO510');
     expect($ueo510['coefficient'])->toBeNull();
@@ -64,13 +66,16 @@ it('exposes the verified assessment rules of a configuration', function (): void
     $configuration = ProgrammeMatiere::factory()->create();
     app(RegleEvaluationService::class)->definir($configuration, ['CONTROLE_CONTINU' => 30, 'EXAMEN_FINAL' => 70]);
 
-    $this->getJson(route('api.programmes.show', $configuration->unite->programme_id))
+    $reponse = $this->getJson(route('api.programmes.show', $configuration->unite->programme_id))
         ->assertOk()
         ->assertJsonPath('data.unites.0.matieres.0.evaluation_statut', 'verifie')
-        ->assertJsonPath('data.unites.0.matieres.0.regles_evaluation', [
-            ['composante' => 'CONTROLE_CONTINU', 'poids' => 30.0],
-            ['composante' => 'EXAMEN_FINAL', 'poids' => 70.0],
-        ]);
+        ->assertJsonCount(2, 'data.unites.0.matieres.0.regles_evaluation')
+        ->assertJsonPath('data.unites.0.matieres.0.regles_evaluation.0.composante', 'CONTROLE_CONTINU')
+        ->assertJsonPath('data.unites.0.matieres.0.regles_evaluation.1.composante', 'EXAMEN_FINAL');
+
+    // Poids comparés numériquement : 30 et 30.0 sont le même nombre JSON.
+    expect($reponse->json('data.unites.0.matieres.0.regles_evaluation.0.poids'))->toEqual(30.0)
+        ->and($reponse->json('data.unites.0.matieres.0.regles_evaluation.1.poids'))->toEqual(70.0);
 });
 
 it('returns 404 for an unknown program', function (): void {

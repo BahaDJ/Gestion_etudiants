@@ -22,12 +22,13 @@ use Illuminate\Support\Carbon;
  * @property string|null $reference_import
  * @property string|null $intitule_source
  * @property string|null $source_document
+ * @property int|null $programme_source_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Specialite|null $specialite
  * @property-read AnneeUniversitaire|null $anneeUniversitaire
  */
-#[Fillable(['specialite_id', 'annee_universitaire_id', 'niveau', 'statut', 'reference_import', 'intitule_source', 'source_document'])]
+#[Fillable(['specialite_id', 'annee_universitaire_id', 'niveau', 'statut', 'reference_import', 'intitule_source', 'source_document', 'programme_source_id'])]
 class Programme extends Model
 {
     /** @use HasFactory<ProgrammeFactory> */
@@ -94,8 +95,19 @@ class Programme extends Model
         return $query->where('statut', StatutProgramme::Valide->value);
     }
 
+
     public function estValide(): bool
     {
         return $this->statut === StatutProgramme::Valide;
+    }
+
+    /**
+     * Programme dont celui-ci est une copie (D01, duplication vers une autre année).
+     *
+     * @return BelongsTo<Programme, $this>
+     */
+    public function source(): BelongsTo
+    {
+        return $this->belongsTo(Programme::class, 'programme_source_id');
     }
 }
