@@ -49,6 +49,82 @@ enum AnomalieAcademique: string
         ], true);
     }
 
+    /** Description française : reformulation du code relevé à l'import, sans jugement sur la bonne valeur. */
+    public function libelle(): string
+    {
+        return match ($this) {
+            self::CoefficientUeContradictoire => 'Le coefficient de l\'UE diffère d\'une section à l\'autre de la fiche.',
+            self::CoefficientUeAbsent => 'Le coefficient de l\'UE n\'apparaît pas dans la fiche.',
+            self::CoefficientEcueAbsent => 'Le coefficient de l\'ECUE n\'apparaît pas dans la fiche.',
+            self::CreditsEcueIncoherentsAvecUe => 'Les crédits des ECUE ne correspondent pas aux crédits de l\'UE.',
+            self::TotalHeuresIncoherent => 'La somme des heures ne correspond pas au total indiqué dans la fiche.',
+            self::TotalHeuresAbsent => 'La fiche n\'indique pas de total d\'heures : les heures n\'ont pas pu être recoupées.',
+            self::TableauHoraireIllisible => 'Le tableau des heures est illisible dans la fiche.',
+            self::HeuresTdTpIllisibles => 'Les heures de TD et de TP sont illisibles dans la fiche.',
+            self::PonderationsAbsentes => 'La fiche ne donne pas les pondérations de l\'évaluation.',
+            self::PonderationsAmbigues => 'Les pondérations de l\'évaluation sont ambiguës dans la fiche.',
+            self::RegimeControleContinuAvecExamenFinal => 'Régime « contrôle continu » indiqué alors que la fiche prévoit un examen final.',
+            self::RegimeAbsent => 'Le régime d\'évaluation n\'apparaît pas dans la fiche.',
+            self::CodeEcueDuplique => 'Ce code ECUE est porté par plusieurs ECUE dans les fiches.',
+            self::CodeAnnexeDifferent => 'Le code ECUE de l\'annexe diffère de celui du tableau §3.1.',
+            self::CodeEcueTypographieSuspecte => 'Le code ECUE semble contenir une faute de frappe.',
+            self::CodeUeSemestreIncoherent => 'Le code de l\'UE ne correspond pas à son semestre.',
+            self::IntituleAnnexeDifferent => 'L\'intitulé de l\'annexe diffère de celui du tableau §3.1.',
+            self::AnnexeNonAppariee => 'Aucune annexe n\'a pu être associée à cet ECUE.',
+            self::AnnexeTitreRecopieDUneAutreEcue => 'Le titre de l\'annexe semble recopié d\'un autre ECUE.',
+            self::NumerotationDuplique => 'La numérotation du tableau §3.1 est dupliquée dans la fiche.',
+            self::UniteOptionnelleRegleChoixAbsente => 'L\'UE est optionnelle, mais la fiche ne précise pas la règle de choix.',
+        };
+    }
+
+    /**
+     * Champs que l'anomalie met en doute et qu'une correction D12 peut confirmer ou modifier. Vide : rien à
+     * corriger par valeur (décision institutionnelle, pondérations, ou simple signalement d'identification).
+     *
+     * @return list<string>
+     */
+    public function champs(): array
+    {
+        return match ($this) {
+            self::CoefficientUeContradictoire, self::CoefficientUeAbsent, self::CoefficientEcueAbsent => ['coefficient'],
+            self::CreditsEcueIncoherentsAvecUe => ['credits'],
+            self::TotalHeuresIncoherent, self::TotalHeuresAbsent, self::TableauHoraireIllisible => ['heures_cours', 'heures_td', 'heures_tp', 'heures_autres'],
+            self::HeuresTdTpIllisibles => ['heures_td', 'heures_tp'],
+            self::RegimeControleContinuAvecExamenFinal, self::RegimeAbsent => ['regime'],
+            self::CodeEcueDuplique, self::CodeAnnexeDifferent, self::CodeEcueTypographieSuspecte => ['code_ecue'],
+            self::CodeUeSemestreIncoherent => ['code', 'semestre'],
+            default => [],
+        };
+    }
+
+    /** « elevee » : une valeur académique est incertaine ; « faible » : identification seulement. */
+    public function gravite(): string
+    {
+        return $this->affecteLesValeursAcademiques() ? 'elevee' : 'faible';
+    }
+
+    /**
+     * « correction » : une valeur peut être confirmée ou corrigée ici ; « decision » : une décision
+     * institutionnelle est nécessaire ; « signalement » : trace conservée, aucune valeur à corriger.
+     */
+    public function nature(): string
+    {
+        return match (true) {
+            $this->champs() !== [] => 'correction',
+            $this->affecteLesValeursAcademiques() => 'decision',
+            default => 'signalement',
+        };
+    }
+
+    public function actionRecommandee(): string
+    {
+        return match ($this->nature()) {
+            'correction' => 'Vérifier la fiche officielle, puis confirmer ou corriger chaque champ concerné.',
+            'decision' => 'Décision de l\'établissement requise (pondérations ou règle de choix) : aucune correction de valeur ici.',
+            default => 'Aucune valeur à corriger : l\'écart reste tracé (référence des intitulés et codes, D14).',
+        };
+    }
+
     public const CATEGORIE_CONTRADICTION = 'contradictions';
 
     public const CATEGORIE_MANQUANT = 'informations_manquantes';

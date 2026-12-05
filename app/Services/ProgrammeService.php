@@ -126,11 +126,16 @@ class ProgrammeService
                 'programme_source_id' => $source->id,
             ]);
 
+            // replicate() copie les attributs bruts : passer par create() réencoderait les colonnes JSON (anomalies…).
             foreach ($source->unites()->with('matieres.regles')->get() as $unite) {
-                $nouvelleUnite = $copie->unites()->create(Arr::except($unite->getAttributes(), ['id', 'programme_id', 'created_at', 'updated_at']));
+                $nouvelleUnite = $unite->replicate()->setRelations([]);
+                $nouvelleUnite->programme_id = $copie->id;
+                $nouvelleUnite->save();
 
                 foreach ($unite->matieres as $configuration) {
-                    $nouvelleConfiguration = $nouvelleUnite->matieres()->create(Arr::except($configuration->getAttributes(), ['id', 'unite_enseignement_id', 'created_at', 'updated_at']));
+                    $nouvelleConfiguration = $configuration->replicate()->setRelations([]);
+                    $nouvelleConfiguration->unite_enseignement_id = $nouvelleUnite->id;
+                    $nouvelleConfiguration->save();
 
                     foreach ($configuration->regles as $regle) {
                         $nouvelleConfiguration->regles()->create(Arr::only($regle->getAttributes(), ['composante_evaluation_id', 'poids']));
@@ -411,6 +416,17 @@ class ProgrammeService
         if (! $programme->statut->structureModifiable()) {
             throw ValidationException::withMessages(['statut' => ["La structure d'un programme « {$programme->statut->libelle()} » ne peut pas être modifiée."]]);
         }
+    }
+
+    /**
+     * Règles d'un champ d'UE (« unite ») ou d'ECUE (« ecue ») : celles de l'éditeur, réutilisées pour valider
+     * la valeur proposée par une correction D12.
+     *
+     * @return list<mixed>
+     */
+    public function reglesChamp(string $cibleType, string $champ): array
+    {
+        return ($cibleType === 'unite' ? $this->reglesUnite(requis: false) : $this->reglesMatiere(requis: false))[$champ] ?? [];
     }
 
     /**

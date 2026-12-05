@@ -16,6 +16,7 @@ use App\Models\RegleEvaluation;
 use App\Models\UniteEnseignement;
 use App\Services\RegleEvaluationService;
 use App\Support\Centiemes;
+use App\Support\ChampsCorrigeables;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
@@ -31,7 +32,9 @@ use Throwable;
  *   fichier, la divergence est signalée dans le rapport. Rien de validé manuellement n'est écrasé ;
  * - identité : programme par « reference_import », UE par (programme, code), configuration par (UE, ordre),
  *   matière par « import_key » stable. Ni le code ECUE (non unique) ni l'intitulé seuls ne servent de clé ;
- *   une matière non importée portant déjà le même intitulé n'est jamais fusionnée : l'ECUE est exclu et signalé.
+ *   une matière non importée portant déjà le même intitulé n'est jamais fusionnée : l'ECUE est exclu et signalé ;
+ * - provenance (D12) : chaque UE / ECUE créé garde dans « valeurs_importees » l'instantané des valeurs écrites,
+ *   qu'aucune correction ni édition ne modifie ensuite.
  */
 class ImportProgrammeOfficielService
 {
@@ -43,7 +46,7 @@ class ImportProgrammeOfficielService
     }
 
     /**
-     * @throws RuntimeException  fichier illisible ou données invalides (aucune écriture n'est alors conservée)
+     * @throws RuntimeException fichier illisible ou données invalides (aucune écriture n'est alors conservée)
      */
     public function importer(bool $simulation = false): ImportRapport
     {
@@ -145,7 +148,7 @@ class ImportProgrammeOfficielService
         $unite = $programme->unites()->where('code', $code)->first();
 
         if ($unite === null) {
-            $unite = $programme->unites()->create([
+            $unite = $programme->unites()->make([
                 'code' => $code,
                 'intitule' => $source['intitule'],
                 'semestre' => $semestre,
@@ -158,6 +161,8 @@ class ImportProgrammeOfficielService
                 'source_document' => $fichier,
                 'source_section' => "Fiche UE {$code} : en-tête, §3.1 (heures, crédits), §6.1 (régime), §6.2 (coefficients, pondérations)",
             ]);
+            $unite->valeurs_importees = ChampsCorrigeables::instantane($unite);
+            $unite->save();
             $rapport->compteurs['unites_creees']++;
         } else {
             $rapport->compteurs['unites_existantes']++;
@@ -219,7 +224,7 @@ class ImportProgrammeOfficielService
 
         $regles = $this->reglesValides($source, $ref);
 
-        $configuration = ProgrammeMatiere::query()->create([
+        $configuration = ProgrammeMatiere::query()->make([
             'unite_enseignement_id' => $unite->getKey(),
             'matiere_id' => $matiere->getKey(),
             'ordre' => $ordre,
@@ -239,6 +244,8 @@ class ImportProgrammeOfficielService
             'source_document' => $fichier,
             'source_section' => "Fiche UE {$unite->code} : §3.1 (heures, crédits), §6.2 (coefficient, pondérations), annexe ECUE",
         ]);
+        $configuration->valeurs_importees = ChampsCorrigeables::instantane($configuration);
+        $configuration->save();
         $rapport->compteurs['configurations_creees']++;
 
         $composantes = ComposanteEvaluation::query()->pluck('id', 'code');
@@ -292,7 +299,6 @@ class ImportProgrammeOfficielService
     }
 
     /**
-     * @param  mixed  $codes
      * @return list<string>
      */
     private function anomaliesValides(mixed $codes, string $ref): array

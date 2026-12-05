@@ -38,4 +38,11 @@ return [
         'revue_obligatoire' => (bool) env('SCOLARITE_REVUE_PROGRAMME_OBLIGATOIRE', false),
     ],
 
+    // Corrections de données sources (D12). Provisoire : aucune règle officielle de séparation des tâches.
+    // false : un administrateur peut approuver une correction qu'il a lui-même proposée (journalisé).
+    // true : l'approbation ou le rejet exige un autre compte que celui de l'auteur de la proposition.
+    'corrections' => [
+        'double_validation' => (bool) env('SCOLARITE_CORRECTIONS_DOUBLE_VALIDATION', false),
+    ],
+
 ];

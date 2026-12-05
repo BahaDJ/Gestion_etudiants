@@ -36,6 +36,7 @@ use Illuminate\Support\Carbon;
  * @property list<string>|null $anomalies
  * @property string|null $source_document
  * @property string|null $source_section
+ * @property array<string, string|null>|null $valeurs_importees Instantané écrit par l'import, jamais modifié (D12).
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read UniteEnseignement $unite
@@ -44,7 +45,7 @@ use Illuminate\Support\Carbon;
 #[Fillable([
     'unite_enseignement_id', 'matiere_id', 'ordre', 'code_ecue', 'code_ecue_annexe', 'intitule_annexe',
     'heures_cours', 'heures_td', 'heures_tp', 'heures_autres', 'credits', 'coefficient', 'regime',
-    'evaluation_statut', 'statut_donnees', 'anomalies', 'source_document', 'source_section',
+    'evaluation_statut', 'statut_donnees', 'anomalies', 'source_document', 'source_section', 'valeurs_importees',
 ])]
 class ProgrammeMatiere extends Model
 {
@@ -80,6 +81,7 @@ class ProgrammeMatiere extends Model
             'evaluation_statut' => StatutEvaluation::class,
             'statut_donnees' => StatutDonnees::class,
             'anomalies' => 'array',
+            'valeurs_importees' => 'array',
         ];
     }
 

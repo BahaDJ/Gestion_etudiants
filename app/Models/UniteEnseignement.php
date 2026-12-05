@@ -26,11 +26,12 @@ use Illuminate\Support\Carbon;
  * @property list<string>|null $anomalies
  * @property string|null $source_document
  * @property string|null $source_section
+ * @property array<string, string|null>|null $valeurs_importees Instantané écrit par l'import, jamais modifié (D12).
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Programme $programme
  */
-#[Fillable(['programme_id', 'code', 'intitule', 'semestre', 'credits', 'coefficient', 'optionnelle', 'regime', 'statut_donnees', 'anomalies', 'source_document', 'source_section'])]
+#[Fillable(['programme_id', 'code', 'intitule', 'semestre', 'credits', 'coefficient', 'optionnelle', 'regime', 'statut_donnees', 'anomalies', 'source_document', 'source_section', 'valeurs_importees'])]
 class UniteEnseignement extends Model
 {
     /** @use HasFactory<UniteEnseignementFactory> */
@@ -51,6 +52,7 @@ class UniteEnseignement extends Model
             'regime' => RegimeEvaluation::class,
             'statut_donnees' => StatutDonnees::class,
             'anomalies' => 'array',
+            'valeurs_importees' => 'array',
         ];
     }
 
