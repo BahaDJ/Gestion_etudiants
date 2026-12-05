@@ -126,6 +126,12 @@ class Programme extends Model
         return $this->belongsToMany(User::class, 'programme_coordinateurs');
     }
 
+    /** Libellé lisible : « L1 · Spécialité · 2025-2026 » (charger specialite et anneeUniversitaire). */
+    public function libelleCourt(): string
+    {
+        return implode(' · ', array_filter([$this->niveau->value, $this->specialite?->intitule, $this->anneeUniversitaire?->libelle]));
+    }
+
     public function estValide(): bool
     {
         return $this->statut === StatutProgramme::Valide;

@@ -32,6 +32,7 @@ Route::pattern('programmeMatiere', '[0-9]+');
 Route::pattern('affectation', '[0-9]+');
 Route::pattern('inscription', '[0-9]+');
 Route::pattern('enseignant', '[0-9]+');
+Route::pattern('classe', '[0-9]+');
 
 Route::name('api.')
     ->middleware(['web', 'auth', 'permission'])
@@ -46,6 +47,10 @@ Route::name('api.')
 
         // Listes de référence en lecture seule (formulaires et filtres) et compteurs du tableau de bord.
         Route::get('classes', [ClasseController::class, 'index'])->name('classes.index');
+        Route::post('classes', [ClasseController::class, 'store'])->name('classes.store');
+        Route::get('classes/{classe}', [ClasseController::class, 'show'])->name('classes.show');
+        Route::match(['put', 'patch'], 'classes/{classe}', [ClasseController::class, 'update'])->name('classes.update');
+        Route::post('classes/{classe}/statut', [ClasseController::class, 'changerStatut'])->name('classes.statut');
         Route::get('enseignants', [EnseignantController::class, 'index'])->name('enseignants.index');
         Route::get('statistiques', StatistiquesController::class)->name('statistiques');
 

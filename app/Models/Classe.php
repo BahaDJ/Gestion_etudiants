@@ -20,6 +20,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Programme|null $programme
+ * @property-read int|null $etudiants_count
+ * @property-read int|null $inscriptions_actives_count
  */
 #[Fillable(['code', 'nom', 'actif', 'programme_id'])]
 class Classe extends Model
@@ -51,6 +53,16 @@ class Classe extends Model
     public function etudiants(): HasMany
     {
         return $this->hasMany(Etudiant::class);
+    }
+
+    /**
+     * Historique des inscriptions (D08) ouvertes dans cette classe.
+     *
+     * @return HasMany<Inscription, $this>
+     */
+    public function inscriptions(): HasMany
+    {
+        return $this->hasMany(Inscription::class);
     }
 
     /**

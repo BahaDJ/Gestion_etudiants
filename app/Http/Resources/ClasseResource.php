@@ -22,6 +22,9 @@ class ClasseResource extends JsonResource
             'nom' => $this->nom,
             'actif' => $this->actif,
             'programme_id' => $this->programme_id,
+            // Effectifs : présents seulement sur le détail et après une écriture (ClasseService::charger).
+            'effectif' => $this->whenCounted('etudiants'),
+            'inscriptions_actives' => $this->whenCounted('inscriptions_actives'),
         ];
     }
 }
