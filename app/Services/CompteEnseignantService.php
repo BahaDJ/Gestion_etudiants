@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Enums\UserRole;
+use App\Enums\Role;
 use App\Models\Enseignant;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +21,7 @@ class CompteEnseignantService
      */
     public function lier(Enseignant $enseignant, User $user): Enseignant
     {
-        if (! $user->hasRole(UserRole::Enseignant)) {
+        if (! $user->aRole(Role::Enseignant)) {
             throw ValidationException::withMessages(['user_id' => ['Seul un compte ayant le rôle « enseignant » peut être lié à une fiche enseignant.']]);
         }
 

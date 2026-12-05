@@ -26,7 +26,7 @@ class ProgrammeController extends Controller
 
     public function index(IndexProgrammeRequest $request): AnonymousResourceCollection
     {
-        return ProgrammeResource::collection($this->programmes->paginer($request->validated()));
+        return ProgrammeResource::collection($this->programmes->paginer($request->validated(), $request->user()));
     }
 
     public function show(Programme $programme): ProgrammeResource

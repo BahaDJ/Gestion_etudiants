@@ -137,7 +137,9 @@ new #[Title('Notes')] class extends Component {
         :breadcrumbs="[['label' => 'Notes']]"
     >
         <x-slot:actions>
-            <flux:button variant="primary" icon="plus" wire:click="$dispatch('note-formulaire')">Saisir une note</flux:button>
+            @can('create', App\Models\Note::class)
+                <flux:button variant="primary" icon="plus" wire:click="$dispatch('note-formulaire')">Saisir une note</flux:button>
+            @endcan
         </x-slot:actions>
     </x-ui.page-header>
 
@@ -188,7 +190,9 @@ new #[Title('Notes')] class extends Component {
                     </x-ui.empty-state>
                 @else
                     <x-ui.empty-state icon="clipboard-document-list" title="Aucune note" description="Aucune note n'est encore enregistrée.">
-                        <flux:button size="sm" variant="primary" icon="plus" wire:click="$dispatch('note-formulaire')">Saisir la première note</flux:button>
+                        @can('create', App\Models\Note::class)
+                            <flux:button size="sm" variant="primary" icon="plus" wire:click="$dispatch('note-formulaire')">Saisir la première note</flux:button>
+                        @endcan
                     </x-ui.empty-state>
                 @endif
             @else

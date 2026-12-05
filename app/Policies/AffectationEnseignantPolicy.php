@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\Permission;
 use App\Models\AffectationEnseignant;
 use App\Models\User;
 
@@ -13,16 +14,16 @@ class AffectationEnseignantPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isAdmin();
+        return $user->aPermission(Permission::StructureVoir);
     }
 
     public function create(User $user): bool
     {
-        return $user->isAdmin();
+        return $user->aPermission(Permission::StructureGerer);
     }
 
     public function replace(User $user, AffectationEnseignant $affectation): bool
     {
-        return $user->isAdmin();
+        return $user->aPermission(Permission::StructureGerer);
     }
 }

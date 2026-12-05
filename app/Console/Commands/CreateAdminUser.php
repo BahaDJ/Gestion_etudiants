@@ -2,11 +2,14 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\Role;
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Services\RoleService;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 
@@ -18,7 +21,7 @@ use Illuminate\Validation\Rules\Password;
 #[Description('Crée un compte administrateur (mot de passe saisi de façon masquée)')]
 class CreateAdminUser extends Command
 {
-    public function handle(): int
+    public function handle(RoleService $roles): int
     {
         $email = mb_strtolower(trim((string) $this->argument('email')));
         $name = trim((string) ($this->option('name') ?: $this->ask('Nom')));
@@ -48,10 +51,16 @@ class CreateAdminUser extends Command
             'email' => $email,
             'password' => $motDePasse,
         ]);
-        // « role » n'est pas assignable en masse : affectation explicite et volontaire.
+        // Ni « role » ni les rôles ne sont assignables en masse : affectation explicite et volontaire.
+        // users.role (colonne historique gelée) reste renseignée par cohérence ; les droits viennent de user_roles.
         $user->role = UserRole::Admin;
         $user->email_verified_at = now();
-        $user->save();
+
+        DB::transaction(function () use ($user, $roles): void {
+            $user->save();
+            $roles->attribuer($user, Role::SuperAdmin);
+            $roles->attribuer($user, Role::AdminAcademique);
+        });
 
         $this->info("Administrateur créé : {$email}");
 

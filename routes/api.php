@@ -19,8 +19,8 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 |
 | L'authentification est celle de l'application (session, garde « web ») : le groupe
-| « web » fournit donc session et CSRF. Les routes d'administration exigent le rôle admin
-| (garde grossière) ; chaque action est en plus contrôlée par sa Policy.
+| « web » fournit donc session et CSRF. Les routes d'administration exigent au moins une permission
+| d'administration (garde grossière) ; chaque action est en plus contrôlée par sa Policy (droit et périmètre).
 |
 */
 
@@ -34,7 +34,7 @@ Route::pattern('inscription', '[0-9]+');
 Route::pattern('enseignant', '[0-9]+');
 
 Route::name('api.')
-    ->middleware(['web', 'auth', 'role:admin'])
+    ->middleware(['web', 'auth', 'permission'])
     ->group(function (): void {
         Route::apiResource('etudiants', EtudiantController::class);
         Route::apiResource('matieres', MatiereController::class)->parameters(['matieres' => 'matiere']);
@@ -73,7 +73,7 @@ Route::name('api.')
 
 // Espace enseignant (D09) : uniquement ses propres affectations, l'enseignant étant déduit du compte connecté.
 Route::name('api.')
-    ->middleware(['web', 'auth', 'role:enseignant'])
+    ->middleware(['web', 'auth', 'permission:affectations.voir_siennes'])
     ->group(function (): void {
         Route::get('mes-affectations', MesAffectationsController::class)->name('mes-affectations');
     });

@@ -1,10 +1,12 @@
 <?php
 
+use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\Classe;
 use App\Models\Etudiant;
 use App\Models\Note;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -122,7 +124,8 @@ it('ignores a role submitted through mass assignment', function (): void {
 
     expect((new User)->isFillable('role'))->toBeFalse()
         ->and($user->refresh()->role)->toBe(UserRole::Etudiant)
-        ->and($user->isAdmin())->toBeFalse();
+        ->and($user->roles())->toBe([])
+        ->and($user->aPermission(...Permission::administration()))->toBeFalse();
 });
 
 it('does not let users change their own role through profile updates', function (): void {
@@ -137,5 +140,5 @@ it('rejects roles outside the enum at database level', function (): void {
     $user = User::factory()->create();
 
     expect(fn () => DB::table('users')->where('id', $user->id)->update(['role' => 'superadmin']))
-        ->toThrow(Illuminate\Database\QueryException::class);
+        ->toThrow(QueryException::class);
 });

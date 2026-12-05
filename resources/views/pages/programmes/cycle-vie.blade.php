@@ -64,13 +64,14 @@ new class extends Component {
 
     public function activationDirectePossible(): bool
     {
-        return ! config('scolarite.programmes.revue_obligatoire')
+        return Gate::allows('valider', $this->programme)
+            && ! config('scolarite.programmes.revue_obligatoire')
             && in_array($this->programme->statut, [StatutProgramme::Brouillon, StatutProgramme::ACorriger], true);
     }
 
     public function demanderTransition(string $cible): void
     {
-        Gate::authorize('changerStatut', $this->programme);
+        Gate::authorize('changerStatut', [$this->programme, StatutProgramme::from($cible)]);
 
         $this->resetValidation();
         $this->cible = StatutProgramme::from($cible)->value;
@@ -80,7 +81,9 @@ new class extends Component {
 
     public function appliquerTransition(): void
     {
-        Gate::authorize('changerStatut', $this->programme);
+        $this->cible === 'activation-directe'
+            ? Gate::authorize('valider', $this->programme)
+            : Gate::authorize('changerStatut', [$this->programme, StatutProgramme::from((string) $this->cible)]);
 
         $requete = ReglesFormulaire::pour(ChangerStatutProgrammeRequest::class, ['programme' => $this->programme]);
         $this->validate(['motif' => $requete->rules()['motif']], ReglesFormulaire::messages($requete), ReglesFormulaire::attributs());
@@ -101,7 +104,7 @@ new class extends Component {
 
     public function demanderActivationDirecte(): void
     {
-        Gate::authorize('changerStatut', $this->programme);
+        Gate::authorize('valider', $this->programme);
 
         $this->resetValidation();
         $this->cible = 'activation-directe';
@@ -146,7 +149,7 @@ new class extends Component {
             </flux:text>
         </div>
         <div class="flex flex-wrap gap-2">
-            @foreach ($programme->statut->transitionsPossibles() as $transition)
+            @foreach (array_values(array_filter($programme->statut->transitionsPossibles(), fn ($t) => Gate::allows('changerStatut', [$programme, $t]))) as $transition)
                 <flux:button size="sm" :variant="$loop->first ? 'primary' : 'filled'" wire:click="demanderTransition('{{ $transition->value }}')">
                     {{ $transition->libelle() }}
                 </flux:button>
@@ -154,9 +157,11 @@ new class extends Component {
             @if ($this->activationDirectePossible())
                 <flux:button size="sm" wire:click="demanderActivationDirecte">Valider directement</flux:button>
             @endif
-            <flux:modal.trigger name="programme-duplication">
-                <flux:button size="sm" icon="document-duplicate">Dupliquer vers une année</flux:button>
-            </flux:modal.trigger>
+            @can('dupliquer', $programme)
+                <flux:modal.trigger name="programme-duplication">
+                    <flux:button size="sm" icon="document-duplicate">Dupliquer vers une année</flux:button>
+                </flux:modal.trigger>
+            @endcan
         </div>
     </div>
 

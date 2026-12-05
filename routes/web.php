@@ -8,8 +8,9 @@ Route::redirect('/', '/dashboard')->name('home');
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('dashboard', 'pages::dashboard')->name('dashboard');
 
-    // Gestion académique : réservée aux administrateurs (mêmes règles que l'API, via les Policies).
-    Route::middleware('role:admin')->group(function () {
+    // Espace d'administration : au moins une permission d'administration ; chaque page et chaque action
+    // vérifient ensuite leur Policy (mêmes règles que l'API).
+    Route::middleware('permission')->group(function () {
         Route::livewire('etudiants', 'pages::etudiants.index')->name('etudiants.index');
         Route::livewire('etudiants/{etudiant}', 'pages::etudiants.show')->whereNumber('etudiant')->name('etudiants.show');
 

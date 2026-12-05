@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Enums\Permission;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
@@ -27,7 +28,12 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
 
-        Gate::define('voir-statistiques', fn (User $user): bool => $user->isAdmin());
+        Gate::define('voir-statistiques', fn (User $user): bool => $user->aPermission(Permission::StatistiquesVoir));
+
+        // Chaque permission du catalogue est aussi une capacité de Gate : @can('utilisateurs.gerer').
+        foreach (Permission::cases() as $permission) {
+            Gate::define($permission->value, fn (User $user): bool => $user->aPermission($permission));
+        }
     }
 
     /**

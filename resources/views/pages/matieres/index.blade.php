@@ -213,7 +213,9 @@ new #[Title('Matières')] class extends Component {
         :breadcrumbs="[['label' => 'Matières']]"
     >
         <x-slot:actions>
-            <flux:button variant="primary" icon="plus" wire:click="ouvrirCreation">Nouvelle matière</flux:button>
+            @can('create', App\Models\Matiere::class)
+                <flux:button variant="primary" icon="plus" wire:click="ouvrirCreation">Nouvelle matière</flux:button>
+            @endcan
         </x-slot:actions>
     </x-ui.page-header>
 
@@ -247,7 +249,9 @@ new #[Title('Matières')] class extends Component {
                     </x-ui.empty-state>
                 @else
                     <x-ui.empty-state icon="book-open" title="Aucune matière" description="Aucune matière n'est encore enregistrée.">
-                        <flux:button size="sm" variant="primary" icon="plus" wire:click="ouvrirCreation">Ajouter la première matière</flux:button>
+                        @can('create', App\Models\Matiere::class)
+                            <flux:button size="sm" variant="primary" icon="plus" wire:click="ouvrirCreation">Ajouter la première matière</flux:button>
+                        @endcan
                     </x-ui.empty-state>
                 @endif
             @else
@@ -283,9 +287,13 @@ new #[Title('Matières')] class extends Component {
                                             <flux:button variant="ghost" size="sm" icon="ellipsis-horizontal" inset="top bottom" aria-label="Actions pour {{ $matiere->intitule }}" />
                                             <flux:menu>
                                                 <flux:menu.item icon="eye" :href="route('matieres.show', $matiere)" wire:navigate>Voir le détail</flux:menu.item>
-                                                <flux:menu.item icon="pencil-square" wire:click="ouvrirEdition({{ $matiere->id }})">Modifier</flux:menu.item>
+                                                @can('update', $matiere)
+                                                    <flux:menu.item icon="pencil-square" wire:click="ouvrirEdition({{ $matiere->id }})">Modifier</flux:menu.item>
+                                                @endcan
                                                 <flux:menu.separator />
-                                                <flux:menu.item icon="trash" variant="danger" wire:click="demanderSuppression({{ $matiere->id }})">Supprimer</flux:menu.item>
+                                                @can('delete', $matiere)
+                                                    <flux:menu.item icon="trash" variant="danger" wire:click="demanderSuppression({{ $matiere->id }})">Supprimer</flux:menu.item>
+                                                @endcan
                                             </flux:menu>
                                         </flux:dropdown>
                                     </flux:table.cell>

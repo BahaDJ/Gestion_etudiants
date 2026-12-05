@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Niveau;
+use App\Enums\Permission;
 use App\Enums\StatutProgramme;
 use Database\Factories\ProgrammeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
@@ -95,6 +97,34 @@ class Programme extends Model
         return $query->where('statut', StatutProgramme::Valide->value);
     }
 
+    /**
+     * Programmes que ce compte peut lire : tous avec « programmes.voir », sinon ceux qu'il coordonne.
+     *
+     * @param  Builder<Programme>  $query
+     * @return Builder<Programme>
+     */
+    public function scopeVisiblesPar(Builder $query, User $user): Builder
+    {
+        if ($user->aPermission(Permission::ProgrammesVoir)) {
+            return $query;
+        }
+
+        if ($user->aPermission(Permission::ProgrammesCoordonner)) {
+            return $query->whereIn('id', $user->programmesCoordonnes()->select('programmes.id'));
+        }
+
+        return $query->whereRaw('false');
+    }
+
+    /**
+     * Comptes coordinateurs de ce programme (périmètre RBAC).
+     *
+     * @return BelongsToMany<User, $this>
+     */
+    public function coordinateurs(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'programme_coordinateurs');
+    }
 
     public function estValide(): bool
     {

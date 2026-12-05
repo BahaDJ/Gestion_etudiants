@@ -60,7 +60,7 @@ new #[Title('Programmes')] class extends Component {
             'niveau' => in_array($this->filtreNiveau, Niveau::values(), true) ? $this->filtreNiveau : null,
             'statut' => in_array($this->filtreStatut, StatutProgramme::values(), true) ? $this->filtreStatut : null,
             'per_page' => $this->perPage,
-        ]);
+        ], auth()->user());
     }
 
     #[Computed]

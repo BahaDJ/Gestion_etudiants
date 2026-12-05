@@ -3,7 +3,8 @@
 use App\Exceptions\ConflitAcademiqueException;
 use App\Exceptions\EtudiantNonSupprimableException;
 use App\Exceptions\MatiereNonSupprimableException;
-use App\Http\Middleware\EnsureUserHasRole;
+use App\Http\Middleware\EnsureCompteActif;
+use App\Http\Middleware\EnsureUserHasPermission;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -22,14 +23,23 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'role' => EnsureUserHasRole::class,
+            'permission' => EnsureUserHasPermission::class,
         ]);
 
-        // Le contrôle de rôle s'exécute avant la résolution des modèles de route :
-        // un non-administrateur reçoit 403 (et non 404) même pour un identifiant inexistant.
+        // Un compte désactivé est déconnecté à sa requête suivante (web et /api, qui utilise le groupe web).
+        $middleware->appendToGroup('web', EnsureCompteActif::class);
+
+        // Le contrôle de permission s'exécute avant la résolution des modèles de route :
+        // un compte sans droit reçoit 403 (et non 404) même pour un identifiant inexistant.
         $middleware->prependToPriorityList(
             before: SubstituteBindings::class,
-            prepend: EnsureUserHasRole::class,
+            prepend: EnsureUserHasPermission::class,
+        );
+
+        // …et après le contrôle du compte actif, qui relit les rôles du compte.
+        $middleware->prependToPriorityList(
+            before: EnsureUserHasPermission::class,
+            prepend: EnsureCompteActif::class,
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -13,6 +13,7 @@ use App\Models\Matiere;
 use App\Models\Programme;
 use App\Models\ProgrammeMatiere;
 use App\Models\UniteEnseignement;
+use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
@@ -346,11 +347,13 @@ class ProgrammeService
      * Liste paginée des programmes (lecture) : filtres optionnels « niveau » et « statut ».
      *
      * @param  array<string, mixed>  $filtres  Filtres déjà validés (IndexProgrammeRequest).
+     * @param  User  $lecteur  Limite la liste au périmètre du compte (coordinateur : programmes confiés).
      * @return LengthAwarePaginator<int, Programme>
      */
-    public function paginer(array $filtres): LengthAwarePaginator
+    public function paginer(array $filtres, User $lecteur): LengthAwarePaginator
     {
         return Programme::query()
+            ->visiblesPar($lecteur)
             ->with(['specialite', 'anneeUniversitaire'])
             ->withCount('unites')
             ->when(filled($filtres['niveau'] ?? null), fn ($requete) => $requete->where('niveau', $filtres['niveau']))

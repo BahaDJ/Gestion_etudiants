@@ -2,6 +2,7 @@
 
 use App\Services\StatistiquesService;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -10,7 +11,7 @@ new #[Title('Tableau de bord')] class extends Component {
     #[Computed]
     public function estAdmin(): bool
     {
-        return auth()->user()->isAdmin();
+        return Gate::allows('voir-statistiques');
     }
 
     /**

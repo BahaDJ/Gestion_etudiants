@@ -181,7 +181,9 @@ new #[Title('Détail du programme')] class extends Component {
                                                     @endif
                                                 </flux:table.cell>
                                                 <flux:table.cell align="end">
-                                                    <flux:button size="sm" variant="ghost" icon="arrows-right-left" wire:click="$dispatch('affectations-ouvrir', { programmeMatiereId: {{ $ecue->id }} })">Enseignants</flux:button>
+                                                    @can('viewAny', App\Models\AffectationEnseignant::class)
+                                                        <flux:button size="sm" variant="ghost" icon="arrows-right-left" wire:click="$dispatch('affectations-ouvrir', { programmeMatiereId: {{ $ecue->id }} })">Enseignants</flux:button>
+                                                    @endcan
                                                 </flux:table.cell>
                                             </flux:table.row>
                                         @endforeach
@@ -201,5 +203,7 @@ new #[Title('Détail du programme')] class extends Component {
 
     <livewire:pages::programmes.cycle-vie :programme="$programme" />
 
-    <livewire:pages::programmes.affectations />
+    @can('viewAny', App\Models\AffectationEnseignant::class)
+        <livewire:pages::programmes.affectations />
+    @endcan
 </div>

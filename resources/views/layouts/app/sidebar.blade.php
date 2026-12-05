@@ -18,25 +18,36 @@
                     </flux:sidebar.item>
                 </flux:sidebar.group>
 
-                @if (auth()->user()->isAdmin())
+                {{-- Visibilité seulement : chaque page et chaque action revérifient leur Policy côté serveur. --}}
+                @php($u = auth()->user())
+                @if ($u->can('viewAny', App\Models\Etudiant::class) || $u->can('viewAny', App\Models\Matiere::class) || $u->can('viewAny', App\Models\Note::class))
                     <flux:sidebar.group heading="Gestion" class="grid">
-                        <flux:sidebar.item icon="users" :href="route('etudiants.index')" :current="request()->routeIs('etudiants.*')" wire:navigate>
-                            Étudiants
-                        </flux:sidebar.item>
-                        <flux:sidebar.item icon="book-open" :href="route('matieres.index')" :current="request()->routeIs('matieres.*')" wire:navigate>
-                            Matières
-                        </flux:sidebar.item>
-                        <flux:sidebar.item icon="clipboard-document-list" :href="route('notes.index')" :current="request()->routeIs('notes.*')" wire:navigate>
-                            Notes
-                        </flux:sidebar.item>
+                        @can('viewAny', App\Models\Etudiant::class)
+                            <flux:sidebar.item icon="users" :href="route('etudiants.index')" :current="request()->routeIs('etudiants.*')" wire:navigate>
+                                Étudiants
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('viewAny', App\Models\Matiere::class)
+                            <flux:sidebar.item icon="book-open" :href="route('matieres.index')" :current="request()->routeIs('matieres.*')" wire:navigate>
+                                Matières
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('viewAny', App\Models\Note::class)
+                            <flux:sidebar.item icon="clipboard-document-list" :href="route('notes.index')" :current="request()->routeIs('notes.*')" wire:navigate>
+                                Notes
+                            </flux:sidebar.item>
+                        @endcan
                     </flux:sidebar.group>
+                @endif
 
+                @can('viewAny', App\Models\Programme::class)
                     <flux:sidebar.group heading="Académique" class="grid">
                         <flux:sidebar.item icon="academic-cap" :href="route('programmes.index')" :current="request()->routeIs('programmes.*')" wire:navigate>
                             Programmes
                         </flux:sidebar.item>
                     </flux:sidebar.group>
-                @endif
+                @endcan
+
             </flux:sidebar.nav>
 
             <flux:spacer />

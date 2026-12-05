@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\Permission;
 use App\Models\Etudiant;
 use App\Models\User;
 
@@ -13,26 +14,26 @@ class EtudiantPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isAdmin();
+        return $user->aPermission(Permission::EtudiantsVoir);
     }
 
     public function view(User $user, Etudiant $etudiant): bool
     {
-        return $user->isAdmin();
+        return $user->aPermission(Permission::EtudiantsVoir);
     }
 
     public function create(User $user): bool
     {
-        return $user->isAdmin();
+        return $user->aPermission(Permission::EtudiantsGerer);
     }
 
     public function update(User $user, Etudiant $etudiant): bool
     {
-        return $user->isAdmin();
+        return $user->aPermission(Permission::EtudiantsGerer);
     }
 
     public function delete(User $user, Etudiant $etudiant): bool
     {
-        return $user->isAdmin();
+        return $user->aPermission(Permission::EtudiantsGerer);
     }
 }

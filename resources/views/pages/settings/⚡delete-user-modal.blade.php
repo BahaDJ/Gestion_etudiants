@@ -1,8 +1,11 @@
 <?php
 
 use App\Concerns\PasswordValidationRules;
+use App\Enums\Role;
 use App\Livewire\Actions\Logout;
+use App\Services\RoleService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 
 new class extends Component {
@@ -19,7 +22,18 @@ new class extends Component {
             'password' => $this->currentPasswordRules(),
         ]);
 
-        tap(Auth::user(), $logout(...))->delete();
+        $user = Auth::user();
+
+        // Le dernier super-administrateur actif ne peut pas supprimer son compte (verrou dans la transaction).
+        // La déconnexion précède la suppression : elle réenregistre le jeton « se souvenir de moi » du compte.
+        DB::transaction(function () use ($user, $logout): void {
+            if ($user->aRole(Role::SuperAdmin)) {
+                app(RoleService::class)->verifierPasDernierSuperAdmin($user);
+            }
+
+            $logout();
+            $user->delete();
+        });
 
         $this->redirect('/', navigate: true);
     }
@@ -36,6 +50,7 @@ new class extends Component {
         </div>
 
         <flux:input wire:model="password" :label="__('Password')" type="password" viewable />
+        <flux:error name="role" />
 
         <div class="flex justify-end space-x-2 rtl:space-x-reverse">
             <flux:modal.close>

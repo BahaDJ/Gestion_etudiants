@@ -13,7 +13,9 @@ class ChangerStatutProgrammeRequest extends FormRequest
     {
         $programme = $this->route('programme');
 
-        return $programme instanceof Programme && ($this->user()?->can('changerStatut', $programme) ?? false);
+        // La cible fait partie de la décision : un coordinateur ne peut que soumettre à la revue.
+        return $programme instanceof Programme
+            && ($this->user()?->can('changerStatut', [$programme, StatutProgramme::tryFrom((string) $this->input('statut'))]) ?? false);
     }
 
     /**

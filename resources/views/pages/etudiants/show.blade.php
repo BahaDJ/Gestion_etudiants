@@ -68,7 +68,9 @@ new #[Title('Profil étudiant')] class extends Component {
     >
         <x-slot:actions>
             <flux:button icon="arrow-left" :href="route('etudiants.index')" wire:navigate>Retour</flux:button>
-            <flux:button variant="primary" icon="plus" wire:click="$dispatch('note-formulaire', { etudiantId: {{ $etudiant->id }} })">Saisir une note</flux:button>
+            @can('create', App\Models\Note::class)
+                <flux:button variant="primary" icon="plus" wire:click="$dispatch('note-formulaire', { etudiantId: {{ $etudiant->id }} })">Saisir une note</flux:button>
+            @endcan
         </x-slot:actions>
     </x-ui.page-header>
 
@@ -151,7 +153,9 @@ new #[Title('Profil étudiant')] class extends Component {
 
         @if (count($resultat['matieres']) === 0)
             <x-ui.empty-state icon="clipboard-document-list" title="Aucune note" description="Aucune note n'est enregistrée pour cet étudiant.">
-                <flux:button size="sm" variant="primary" icon="plus" wire:click="$dispatch('note-formulaire', { etudiantId: {{ $etudiant->id }} })">Saisir une note</flux:button>
+                @can('create', App\Models\Note::class)
+                    <flux:button size="sm" variant="primary" icon="plus" wire:click="$dispatch('note-formulaire', { etudiantId: {{ $etudiant->id }} })">Saisir une note</flux:button>
+                @endcan
             </x-ui.empty-state>
         @else
             <div class="overflow-x-auto">
