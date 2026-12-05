@@ -8,6 +8,15 @@ vendor/bin/pint --dirty --format agent
 vendor/bin/phpstan analyse --memory-limit=1G            # composer types:check runs out of memory without it on some machines
 ```
 
+## State on 2026-12-05 (after class management)
+
+| Check | Result |
+|---|---|
+| Pest | **568 / 568** (2,778 assertions); 16 new tests in `tests/Feature/Academique/ClasseApiTest.php` and `tests/Feature/Ui/ClassesPageTest.php` (CRUD, validation, no side-effect creation, history protection, archive rules, enrolment through `InscriptionService`, authorization for six roles, no delete route). |
+| PHPStan level 7 | 13 errors, the same pre-existing set. |
+| Migrations | None added: the existing `classes` table (`actif`, `programme_id`, case-insensitive unique code) already covers the feature. |
+| Browser | Not checked in a real browser; pages are covered by Livewire tests only. |
+
 ## State on 2026-12-05 (after RBAC)
 
 | Check | Result |

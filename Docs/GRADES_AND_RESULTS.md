@@ -39,6 +39,10 @@ Toutes les routes sont sous `/api`, protégées par la session (garde `web`, coo
 | GET | `/api/programmes/{id}/journal` | Journal d'audit du programme (`action`, `auteur` = nom, `details`, `date`). |
 | GET, POST | `/api/etudiants/{id}/inscriptions` | Historique d'inscription (D08) ; création : `classe_id`, `annee_universitaire_id`, `date_debut`, `motif` (`programme_id` et `statut` interdits) → 201. |
 | POST | `/api/inscriptions/{id}/cloture` | `statut` = `terminee` ou `annulee`, `motif`. |
+| POST | `/api/classes` | Création : `code`, `nom`, `programme_id` (facultatif, programme validé) ; `actif` interdit → 201 avec `effectif` et `inscriptions_actives`. |
+| GET | `/api/classes/{id}` | Détail avec `effectif` et `inscriptions_actives`. |
+| PUT, PATCH | `/api/classes/{id}` | `code`, `nom`, `programme_id` ; changement de programme refusé (422) si la classe a des étudiants ou des inscriptions. Aucune route DELETE. |
+| POST | `/api/classes/{id}/statut` | `actif` (booléen) : archive (refusé, 422, s'il reste des inscriptions actives) ou réactive. |
 | PUT, DELETE | `/api/enseignants/{id}/compte` | Lier (`user_id`, rôle `enseignant` exigé) / délier un compte (D09). |
 | GET | `/api/mes-affectations` | **Rôle `enseignant`** : affectations de l'enseignant connecté uniquement. |
 

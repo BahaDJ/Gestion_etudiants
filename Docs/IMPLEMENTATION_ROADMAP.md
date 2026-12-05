@@ -15,7 +15,8 @@ Legend: `[x]` done and tested · `[ ]` to do · `[!]` blocked by an institutiona
 ## Milestone 3 — Academic structure
 - [x] D08: `inscriptions` table, one active registration per student enforced by the DB, transfer on class change, `notes.inscription_id`, initialisation command
 - [x] Registration history in the student profile (registration, closing)
-- [ ] Classes page (creation, attachment to a programme, active students)
+- [x] Class management (2026-12-05): list with search, status and programme filters and counts; creation; detail with academic context and students; editing; archive / reactivate (no deletion); enrolment of a student through `InscriptionService` (see `ACADEMIC_WORKFLOWS.md`)
+- [ ] Coordinator read access to the classes of coordinated programmes: needs a decision (it would expose student names to a role that has no `etudiants.voir`)
 
 ## Milestone 4 — Programme workflows
 - [x] D17: lifecycle, transitions, frozen structure, archiving guarded, review option

@@ -87,6 +87,7 @@ Session listing and deletion need `SESSION_DRIVER=database` (the configured valu
 | Mass assignment of `actif`, `role`, `user_id` | Not fillable; `prohibited` in requests | `RbacTest`, existing tests |
 | Forged id (IDOR) | Coordinator gets 403 on another programme's API, page and journal | `RbacTest` |
 | Previous teacher restrictions | Unchanged behaviour | `CompteEnseignantTest` (unchanged, passing) |
+| Class management by a registrar, coordinator or super admin | `ClassePolicy` (`structure.voir` / `structure.gerer`); student list also needs `etudiants.voir` | `ClasseApiTest`, `ClassesPageTest` |
 
 ## Not covered yet
 

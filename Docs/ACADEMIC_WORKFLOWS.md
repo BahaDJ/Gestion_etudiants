@@ -50,6 +50,23 @@ Interfaces:
 - UI: the "Inscriptions" section of the student profile.
 - API: `GET|POST /api/etudiants/{id}/inscriptions`, `POST /api/inscriptions/{id}/cloture`.
 
+## Class management — `ClasseService`
+
+| Operation | Rules |
+|---|---|
+| Create | `code` (≤ 30, letters, digits, `-`, `.`, spaces; unique case-insensitively, index `classes_code_lower_unique`) and `nom` (≤ 100), both normalised (trimmed, inner spaces collapsed). Optional `programme_id`: **validated programmes only**, attached through `ProgrammeService::rattacherClasse`. Never creates a year or a programme. |
+| Edit | Only the fields sent change. A first programme attachment is always possible. Changing or removing the programme of a class that already has students or registrations is **refused**: their registrations and grades depend on it, so create a new class instead. Past registrations keep their own `programme_id`. |
+| Archive / reactivate | `actif = false`. Refused while the class has **active registrations**. An archived class accepts no new registration (`InscriptionService`). Students, history and grades are kept. |
+| Delete | **Not offered** (no route). FKs from `etudiants`, `inscriptions` and `notes` are `RESTRICT`. |
+| Enrol a student | From the class page, only students **without** an active registration are proposed; the call is `InscriptionService::inscrire` (locks, D08 checks, audit). A student already registered changes class from their profile (transfer). No automatic promotion. |
+
+Audit: `classe.creee`, `classe.modifiee` (field names), `classe.archivee`, `classe.reactivee`, plus the existing `classe.programme_rattache` and `inscription.creee`.
+
+Authorization: `structure.voir` (read: academic administrator, registrar), `structure.gerer` (write: academic administrator), `inscriptions.gerer` (enrol: academic administrator, registrar). The student list on the class page also requires `etudiants.voir`. No new permission was added. Super administrators, coordinators, teachers and students have no access.
+
+- UI: `/classes`, `/classes/{id}` (sidebar "Académique").
+- API: see `GRADES_AND_RESULTS.md`.
+
 ## Teacher account (D09) — `CompteEnseignantService`
 
 `lier` requires a user with the `enseignant` role and enforces one profile per account. `delier` removes the link. Both are admin-only.
