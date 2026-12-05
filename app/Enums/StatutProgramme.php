@@ -64,4 +64,13 @@ enum StatutProgramme: string
     {
         return ! in_array($this, [self::EnRevue, self::Approuve, self::Archive], true);
     }
+
+    /**
+     * L'éditeur de brouillon (EditionProgrammeService) ne modifie qu'un brouillon ou un programme renvoyé en
+     * correction. Un programme actif n'y est pas modifiable, même si structureModifiable() le permet encore.
+     */
+    public function editableEnBrouillon(): bool
+    {
+        return in_array($this, [self::Brouillon, self::ACorriger], true);
+    }
 }

@@ -59,9 +59,12 @@ class ProgrammeService
             'annee_universitaire_id' => ['nullable', 'integer', Rule::exists('annees_universitaires', 'id')],
         ])->validate();
 
-        return $this->ecrire(fn (): Programme => Programme::query()->create(
-            Arr::only($valides, self::CHAMPS_PROGRAMME) + ['statut' => StatutProgramme::Brouillon]
-        ), 'niveau');
+        return $this->ecrire(function () use ($valides): Programme {
+            $programme = Programme::query()->create(Arr::only($valides, self::CHAMPS_PROGRAMME) + ['statut' => StatutProgramme::Brouillon]);
+            $this->journal->enregistrer('programme.cree', $programme, ['niveau' => $programme->niveau->value]);
+
+            return $programme;
+        }, 'niveau');
     }
 
     /**
@@ -175,15 +178,7 @@ class ProgrammeService
      */
     public function ajouterUnite(Programme $programme, array $donnees): UniteEnseignement
     {
-        $valides = Validator::make($donnees, [
-            'code' => ['required', 'string', 'max:30'],
-            'intitule' => ['required', 'string', 'max:150'],
-            'semestre' => ['required', 'integer', 'between:1,6'],
-            'credits' => ['nullable', 'integer', 'min:0', 'max:60'],
-            'coefficient' => ['nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:99.99'],
-            'optionnelle' => ['sometimes', 'boolean'],
-            'regime' => ['nullable', Rule::enum(RegimeEvaluation::class)],
-        ])->validate();
+        $valides = Validator::make($donnees, $this->reglesUnite(requis: true))->validate();
 
         $this->verifierStructureModifiable($programme);
 
@@ -248,6 +243,125 @@ class ProgrammeService
     }
 
     /**
+     * Modifie l'identité d'un programme (niveau, spécialité, année). Le niveau ne peut pas changer si des UE
+     * ont un semestre qui n'appartient pas au nouveau niveau. L'unicité (spécialité, année, niveau) reste
+     * garantie par l'index programmes_specialite_annee_niveau_unique.
+     *
+     * @param  array<string, mixed>  $donnees
+     * @return list<string> Champs réellement modifiés.
+     *
+     * @throws ValidationException
+     */
+    public function modifierInformations(Programme $programme, array $donnees): array
+    {
+        $valides = Validator::make($donnees, [
+            'niveau' => ['sometimes', 'required', Rule::enum(Niveau::class)],
+            'specialite_id' => ['sometimes', 'nullable', 'integer', Rule::exists('specialites', 'id')->where(
+                fn ($q) => $q->where('actif', true)->orWhere('id', $programme->specialite_id)
+            )],
+            'annee_universitaire_id' => ['sometimes', 'nullable', 'integer', Rule::exists('annees_universitaires', 'id')],
+        ])->validate();
+
+        $this->verifierStructureModifiable($programme);
+        $programme->fill(Arr::only($valides, self::CHAMPS_PROGRAMME));
+
+        if ($programme->isDirty('niveau')) {
+            $horsNiveau = $programme->unites()->whereNotIn('semestre', $programme->niveau->semestres())->pluck('code')->all();
+
+            if ($horsNiveau !== []) {
+                throw ValidationException::withMessages(['niveau' => ['Ces UE ont un semestre hors du niveau '.$programme->niveau->value.' : '.implode(', ', $horsNiveau).'.']]);
+            }
+        }
+
+        $champs = array_keys($programme->getDirty());
+
+        try {
+            $programme->save();
+        } catch (QueryException $exception) {
+            if ($exception->getCode() === '23505') {
+                throw ValidationException::withMessages(['niveau' => ['Un programme existe déjà pour cette spécialité, cette année universitaire et ce niveau.']]);
+            }
+
+            throw $exception;
+        }
+
+        return $champs;
+    }
+
+    /**
+     * @param  array<string, mixed>  $donnees
+     *
+     * @throws ValidationException
+     */
+    public function modifierUnite(UniteEnseignement $unite, array $donnees): UniteEnseignement
+    {
+        $valides = Validator::make($donnees, $this->reglesUnite(requis: false))->validate();
+        $this->verifierStructureModifiable($unite->programme);
+
+        if (isset($valides['semestre']) && ! $unite->programme->niveau->accepteSemestre((int) $valides['semestre'])) {
+            throw ValidationException::withMessages([
+                'semestre' => ["Le semestre {$valides['semestre']} n'appartient pas au niveau {$unite->programme->niveau->value}."],
+            ]);
+        }
+
+        return $this->ecrire(function () use ($unite, $valides): UniteEnseignement {
+            $unite->update(Arr::only($valides, self::CHAMPS_UNITE));
+
+            return $unite;
+        }, 'code');
+    }
+
+    /**
+     * Supprime une UE vide. Une UE qui contient des matières n'est jamais supprimée en cascade.
+     *
+     * @throws ValidationException
+     */
+    public function supprimerUnite(UniteEnseignement $unite): void
+    {
+        $this->verifierStructureModifiable($unite->programme);
+
+        DB::transaction(function () use ($unite): void {
+            $verrouillee = UniteEnseignement::query()->whereKey($unite->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($verrouillee->matieres()->exists()) {
+                throw ValidationException::withMessages(['unite' => ['Cette UE contient des matières : retirez-les d\'abord.']]);
+            }
+
+            $verrouillee->delete();
+        });
+    }
+
+    /**
+     * Retire une matière (ECUE) d'une UE, avec ses règles d'évaluation (qui n'existent que pour elle).
+     * Refusé dès qu'une note ou une affectation d'enseignant la référence : l'historique n'est jamais supprimé.
+     *
+     * @return int Nombre de règles d'évaluation supprimées avec la matière.
+     *
+     * @throws ValidationException
+     */
+    public function retirerMatiere(ProgrammeMatiere $programmeMatiere): int
+    {
+        $this->verifierStructureModifiable($programmeMatiere->unite->programme);
+
+        return DB::transaction(function () use ($programmeMatiere): int {
+            $verrouillee = ProgrammeMatiere::query()->whereKey($programmeMatiere->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($verrouillee->notes()->exists()) {
+                throw ValidationException::withMessages(['ecue' => ['Des notes sont rattachées à cette matière : elle ne peut pas être retirée.']]);
+            }
+
+            if ($verrouillee->affectations()->exists()) {
+                throw ValidationException::withMessages(['ecue' => ['Des affectations d\'enseignants référencent cette matière : elle ne peut pas être retirée.']]);
+            }
+
+            $regles = $verrouillee->regles()->delete();
+            $verrouillee->delete();
+
+            return (int) $regles;
+        });
+    }
+
+    /**
      * Rattache une classe à un programme. Un programme « brouillon » (par exemple issu de l'import des
      * fiches) ne peut pas recevoir de classe : il n'est pas officiel.
      *
@@ -302,6 +416,24 @@ class ProgrammeService
     /**
      * @return array<string, list<mixed>>
      */
+    private function reglesUnite(bool $requis): array
+    {
+        $presence = $requis ? ['required'] : ['sometimes', 'required'];
+
+        return [
+            'code' => [...$presence, 'string', 'max:30'],
+            'intitule' => [...$presence, 'string', 'max:150'],
+            'semestre' => [...$presence, 'integer', 'between:1,6'],
+            'credits' => ['nullable', 'integer', 'min:0', 'max:60'],
+            'coefficient' => ['nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:99.99'],
+            'optionnelle' => ['sometimes', 'boolean'],
+            'regime' => ['nullable', Rule::enum(RegimeEvaluation::class)],
+        ];
+    }
+
+    /**
+     * @return array<string, list<mixed>>
+     */
     private function reglesMatiere(bool $requis): array
     {
         $presence = $requis ? ['required'] : ['sometimes'];
@@ -344,7 +476,8 @@ class ProgrammeService
     }
 
     /**
-     * Liste paginée des programmes (lecture) : filtres optionnels « niveau » et « statut ».
+     * Liste paginée des programmes (lecture) : filtres optionnels « niveau », « statut », « annee_universitaire_id »
+     * et recherche « search » (spécialité ou intitulé source).
      *
      * @param  array<string, mixed>  $filtres  Filtres déjà validés (IndexProgrammeRequest).
      * @param  User  $lecteur  Limite la liste au périmètre du compte (coordinateur : programmes confiés).
@@ -358,6 +491,12 @@ class ProgrammeService
             ->withCount('unites')
             ->when(filled($filtres['niveau'] ?? null), fn ($requete) => $requete->where('niveau', $filtres['niveau']))
             ->when(filled($filtres['statut'] ?? null), fn ($requete) => $requete->where('statut', $filtres['statut']))
+            ->when(filled($filtres['annee_universitaire_id'] ?? null), fn ($requete) => $requete->where('annee_universitaire_id', (int) $filtres['annee_universitaire_id']))
+            ->when(filled($filtres['search'] ?? null), function ($requete) use ($filtres): void {
+                $motif = '%'.addcslashes(trim((string) $filtres['search']), '%_\\').'%';
+                $requete->where(fn ($g) => $g->where('intitule_source', 'ilike', $motif)
+                    ->orWhereHas('specialite', fn ($s) => $s->where('intitule', 'ilike', $motif)->orWhere('code', 'ilike', $motif)));
+            })
             ->orderBy('niveau')
             ->orderBy('id')
             ->paginate((int) ($filtres['per_page'] ?? 15))

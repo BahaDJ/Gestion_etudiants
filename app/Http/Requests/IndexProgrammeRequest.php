@@ -23,6 +23,8 @@ class IndexProgrammeRequest extends FormRequest
         return [
             'niveau' => ['nullable', Rule::enum(Niveau::class)],
             'statut' => ['nullable', Rule::enum(StatutProgramme::class)],
+            'annee_universitaire_id' => ['nullable', 'integer'],
+            'search' => ['nullable', 'string', 'max:100'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ];
     }

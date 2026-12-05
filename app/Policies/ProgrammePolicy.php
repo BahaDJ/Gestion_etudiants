@@ -36,6 +36,21 @@ class ProgrammePolicy
             && ($cible === null ? in_array(StatutProgramme::EnRevue, $programme->statut->transitionsPossibles(), true) : $cible === StatutProgramme::EnRevue);
     }
 
+    /** Création d'un brouillon : administration académique. */
+    public function create(User $user): bool
+    {
+        return $user->aPermission(Permission::ProgrammesGerer);
+    }
+
+    /**
+     * Édition d'un brouillon (le statut est vérifié par EditionProgrammeService, sous verrou). Un coordinateur
+     * ne modifie pas encore le contenu des programmes qu'il coordonne : décision institutionnelle en attente.
+     */
+    public function modifier(User $user, Programme $programme): bool
+    {
+        return $user->aPermission(Permission::ProgrammesGerer);
+    }
+
     /** Validation directe par un approbateur unique (workflow provisoire) : jamais par un coordinateur. */
     public function valider(User $user, Programme $programme): bool
     {

@@ -50,7 +50,7 @@ enum Permission: string
             self::StructureVoir => 'Consulter matières, classes et enseignants',
             self::StructureGerer => 'Gérer matières, classes, enseignants et affectations',
             self::ProgrammesVoir => 'Consulter tous les programmes',
-            self::ProgrammesGerer => 'Approuver, valider, archiver et dupliquer les programmes',
+            self::ProgrammesGerer => 'Créer et modifier les brouillons, approuver, valider, archiver et dupliquer les programmes',
             self::ProgrammesCoordonner => 'Consulter et soumettre à la revue les programmes coordonnés (périmètre limité)',
             self::StatistiquesVoir => 'Consulter les indicateurs du tableau de bord',
             self::AffectationsVoirSiennes => 'Consulter ses propres affectations d\'enseignement',
