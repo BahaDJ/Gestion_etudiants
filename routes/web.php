@@ -21,6 +21,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::livewire('programmes', 'pages::programmes.index')->name('programmes.index');
         Route::livewire('programmes/{programme}', 'pages::programmes.show')->whereNumber('programme')->name('programmes.show');
+
+        Route::livewire('utilisateurs', 'pages::utilisateurs.index')->name('utilisateurs.index');
+        Route::livewire('utilisateurs/{utilisateur}', 'pages::utilisateurs.show')->whereNumber('utilisateur')->name('utilisateurs.show');
+        Route::livewire('roles', 'pages::roles.index')->name('roles.index');
     });
 });
 

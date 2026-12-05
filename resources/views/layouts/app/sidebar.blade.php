@@ -48,6 +48,16 @@
                     </flux:sidebar.group>
                 @endcan
 
+                @can('viewAny', App\Models\User::class)
+                    <flux:sidebar.group heading="Administration" class="grid">
+                        <flux:sidebar.item icon="user-group" :href="route('utilisateurs.index')" :current="request()->routeIs('utilisateurs.*')" wire:navigate>
+                            Utilisateurs
+                        </flux:sidebar.item>
+                        <flux:sidebar.item icon="shield-check" :href="route('roles.index')" :current="request()->routeIs('roles.*')" wire:navigate>
+                            Rôles et permissions
+                        </flux:sidebar.item>
+                    </flux:sidebar.group>
+                @endcan
             </flux:sidebar.nav>
 
             <flux:spacer />

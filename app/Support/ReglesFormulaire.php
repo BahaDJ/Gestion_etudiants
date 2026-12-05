@@ -99,6 +99,11 @@ final class ReglesFormulaire
             'annee_universitaire_id' => 'année universitaire',
             'motif' => 'motif',
             'statut' => 'statut',
+            'name' => 'nom',
+            'roles' => 'rôles',
+            'roles.*' => 'rôle',
+            'user_id' => 'compte',
+            'programme_id' => 'programme',
         ];
     }
 }
