@@ -8,6 +8,17 @@ vendor/bin/pint --dirty --format agent
 vendor/bin/phpstan analyse --memory-limit=1G            # composer types:check runs out of memory without it on some machines
 ```
 
+## State on 2026-12-05 (after RBAC)
+
+| Check | Result |
+|---|---|
+| Pest | **552 / 552** (2,663 assertions). One existing assertion was replaced: `isAdmin()` no longer exists, and `EtudiantAuthorizationTest` now asserts "no role and no administration permission" instead, which is stricter. |
+| PHPStan level 7 | **13 errors, the same pre-existing set**: none in the new code. |
+| Migrations | The RBAC migration is exercised down → legacy rows → up inside `RbacTest`. |
+| `composer test` | Still **fails** because of the pre-existing PHPStan and Pint issues. |
+
+New files: `tests/Feature/Securite/RbacTest.php` (migration, DB constraints, union of permissions, teacher + coordinator isolation, registrar limits, 403 before binding, anti-escalation, last super administrator, deactivation and login, session revocation, audit, migrated admins) and `tests/Feature/Ui/UtilisateursPageTest.php` (list and filters, creation with reset link, academic admin limits, self-modification refused, deactivation, coordination scope and teacher link, pages refused to four roles, role catalogue, coordinator's cycle-vie panel).
+
 ## State on 2026-12-04
 
 | Check | Result |

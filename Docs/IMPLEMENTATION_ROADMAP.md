@@ -9,7 +9,8 @@ Legend: `[x]` done and tested · `[ ]` to do · `[!]` blocked by an institutiona
 ## Milestone 2 — Foundations and security
 - [x] Audit log `journal_audit` + `JournalAuditService` (transactional)
 - [x] D09: `enseignants.user_id` (unique, not fillable, SET NULL), `CompteEnseignantService`, admin API, `/api/mes-affectations` isolated per teacher
-- [ ] Finer roles and per-resource permissions (registrar, coordinator…): **design to validate with the user** before migrating the `role` column
+- [x] Multiple roles per account (RBAC): `user_roles`, `Role`/`Permission` catalogue in code, coordinator scope `programme_coordinateurs`, `permission` middleware, all Policies migrated, anti-escalation rules, last super administrator protected, deactivation, session revocation, audit (2026-12-05, see `SECURITY_AND_PERMISSIONS.md`)
+- [!] Dropping the frozen `users.role` column: destructive, requires explicit authorization
 
 ## Milestone 3 — Academic structure
 - [x] D08: `inscriptions` table, one active registration per student enforced by the DB, transfer on class change, `notes.inscription_id`, initialisation command
@@ -24,7 +25,9 @@ Legend: `[x]` done and tested · `[ ]` to do · `[!]` blocked by an institutiona
 - [ ] Draft editing in the interface (add or modify a UE or ECUE; the services already exist)
 
 ## Milestone 5 — Administration interfaces
-- [ ] User management (list, creation, activation, role, password reset, session revocation, last administrator protected)
+- [x] User management: list, search and filters, creation with a password link, editing, multiple roles, activation, reset link, sessions, teacher profile link, coordination scope, history
+- [x] Role catalogue page (read-only, permissions by group, holders)
+- [ ] JSON API for user management (the pages use the same services)
 - [ ] Teacher management (records, account linking in the UI, assignment history)
 - [ ] Class management
 

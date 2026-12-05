@@ -20,6 +20,21 @@ Each constraint is exercised in the tests, with `sqlState()` assertions on `2350
 
 Rollback: `migrate:rollback --step=4` was run on the test database and succeeded. The `down()` of `extend_programme_lifecycle` deliberately **fails** if a programme already uses a new status: no data is silently rewritten.
 
+## Constraints added on 2026-12-05 (RBAC, migration `2026_12_05_100000_create_user_roles_tables`)
+
+| Constraint | Guarantees |
+|---|---|
+| `user_roles` PK `(user_id, role)` | A role is assigned at most once per account. |
+| `user_roles_role_valide` CHECK | Only the six catalogue roles can be stored. |
+| `user_roles.user_id` FK `ON DELETE CASCADE` | Deleting an account removes its assignments (the audit log keeps the trace). |
+| `user_roles.attribue_par`, `programme_coordinateurs.attribue_par` FK `ON DELETE SET NULL` | The assigner's deletion does not erase the assignment. |
+| `programme_coordinateurs` PK `(programme_id, user_id)`; `programme_id` FK `RESTRICT`; `user_id` FK `CASCADE` | A programme with coordinators cannot be deleted silently. |
+| `users.actif` NOT NULL DEFAULT true | Every existing account stays active after the migration. |
+
+Data migration: `users.role` → `user_roles` (`admin` → `super_admin` + `admin_academique`). `users.role` and its CHECK are untouched. Exercised by `RbacTest` (down, insert legacy rows, up, compare).
+
+The "last active super administrator" rule is cross-row, so it is enforced in `RoleService` with `SELECT … FOR UPDATE` on the active super administrators, not by a constraint.
+
 ## D16 findings
 
 - `btree_gist` 1.8 is installed. The exclusion constraint `affectations_enseignants_sans_chevauchement` is present in the test database. Where the extension is missing, the migration falls back to the service-level check (existing behaviour).

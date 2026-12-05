@@ -1,7 +1,7 @@
 # Notes, résultats et listes de référence (API)
 
 Toutes les routes sont sous `/api`, protégées par la session (garde `web`, cookie + en-tête `X-XSRF-TOKEN`),
-`auth` et `role:admin`, puis par une Policy. Réponses d'erreur : 401, 403, 404 `{message}`,
+`auth` et le middleware `permission` (au moins une permission d'administration, voir `SECURITY_AND_PERMISSIONS.md`), puis par une Policy (permission et périmètre). Réponses d'erreur : 401, 403, 404 `{message}`,
 409 `{message}` (suppression bloquée), 422 `{message, errors}` (validation).
 
 ## Décision d'architecture : un seul calcul
