@@ -8,6 +8,15 @@ vendor/bin/pint --dirty --format agent
 vendor/bin/phpstan analyse --memory-limit=1G            # composer types:check runs out of memory without it on some machines
 ```
 
+## State on 2026-12-05 (after teacher management)
+
+| Check | Result |
+|---|---|
+| Pest | **586 / 586** (2,922 assertions); 18 new tests in `tests/Feature/Academique/EnseignantApiTest.php` and `tests/Feature/Ui/EnseignantsPageTest.php` (creation without account, validation and duplicates, protected fields, editing isolated from account and assignments, deactivation rule, audit, e-mail not exposed in the public list, no delete route, pagination, search and filters, link with role check and confirmation, duplicate link refused, unlink keeps profile and assignments, six roles). |
+| PHPStan level 7 | 13 errors, the same pre-existing set. |
+| Migrations | None added. |
+| Browser | Not checked in a real browser (no browser automation in this environment). |
+
 ## State on 2026-12-05 (after class management)
 
 | Check | Result |

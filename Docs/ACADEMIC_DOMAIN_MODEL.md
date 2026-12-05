@@ -16,7 +16,7 @@ State as implemented on 2026-12-04. Decisions referenced as Dxx are in `ACADEMIC
 | `Etudiant` (`etudiants`) | Student record | `classe_id` = **current** class (compatibility). |
 | `Inscription` (`inscriptions`) | Dated registration of a student in a class for a year (D08) | At most one `active` per student (partial unique index). `programme_id` copied from the class at registration time. `active` ⇔ no end date (CHECK). |
 | `Note` (`notes`) | Grade | `programme_matiere_id` (programme path) or `matiere_id` only (historical path, D11). `inscription_id` = active registration when the grade was entered, NULL for older grades. |
-| `Enseignant` (`enseignants`) | Teacher record | `user_id` nullable, unique, `ON DELETE SET NULL`; never mass-assignable (D09). |
+| `Enseignant` (`enseignants`) | Teacher academic profile: `nom`, `prenom`, `email` (unique case-insensitively), `actif` | Exists without an account. `user_id` nullable, unique, `ON DELETE SET NULL`; never mass-assignable (D09). The profile e-mail is a contact address, separate from the login e-mail of a linked account: each record is the source of truth for its own e-mail and editing one never changes the other. Never deleted (assignments reference it): deactivated. |
 | `AffectationEnseignant` | Teacher ↔ ECUE over a period | No overlap per ECUE (exclusion constraint, `btree_gist`). |
 | `JournalAudit` (`journal_audit`) | Append-only audit log | Written inside the transaction of the audited action. |
 

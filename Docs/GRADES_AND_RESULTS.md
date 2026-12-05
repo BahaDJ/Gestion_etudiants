@@ -43,6 +43,10 @@ Toutes les routes sont sous `/api`, protégées par la session (garde `web`, coo
 | GET | `/api/classes/{id}` | Détail avec `effectif` et `inscriptions_actives`. |
 | PUT, PATCH | `/api/classes/{id}` | `code`, `nom`, `programme_id` ; changement de programme refusé (422) si la classe a des étudiants ou des inscriptions. Aucune route DELETE. |
 | POST | `/api/classes/{id}/statut` | `actif` (booléen) : archive (refusé, 422, s'il reste des inscriptions actives) ou réactive. |
+| POST | `/api/enseignants` | Création d'une fiche : `nom`, `prenom`, `email` ; `actif` et `user_id` interdits → 201. Aucun compte n'est créé. |
+| GET | `/api/enseignants/{id}` | Détail : identité, `email` de la fiche, `compte_lie` (booléen, jamais l'identité du compte), `matieres`, `affectations_en_cours`. |
+| PUT, PATCH | `/api/enseignants/{id}` | `nom`, `prenom`, `email`. Ne modifie ni le compte lié ni les affectations. Aucune route DELETE. |
+| POST | `/api/enseignants/{id}/statut` | `actif` (booléen) ; désactivation refusée (422) tant qu'une affectation est en cours ou à venir. |
 | PUT, DELETE | `/api/enseignants/{id}/compte` | Lier (`user_id`, rôle `enseignant` exigé) / délier un compte (D09). |
 | GET | `/api/mes-affectations` | **Rôle `enseignant`** : affectations de l'enseignant connecté uniquement. |
 

@@ -29,7 +29,9 @@ Legend: `[x]` done and tested · `[ ]` to do · `[!]` blocked by an institutiona
 - [x] User management: list, search and filters, creation with a password link, editing, multiple roles, activation, reset link, sessions, teacher profile link, coordination scope, history
 - [x] Role catalogue page (read-only, permissions by group, holders)
 - [ ] JSON API for user management (the pages use the same services)
-- [ ] Teacher management (records, account linking in the UI, assignment history)
+- [x] Teacher management (2026-12-05): list (search, status and account filters, current assignments, paginated), creation without account, profile page (account link with confirmation, assignment history, subjects), editing, deactivation refused while assignments are current
+- [ ] Teacher fields such as department, speciality, staff identifier or phone: not in the schema; needs an institutional decision before any migration
+- [ ] Teacher self-service page (today the teacher area is the JSON endpoint `/api/mes-affectations` only)
 - [ ] Class management
 
 ## Milestone 6 — Academic calculations

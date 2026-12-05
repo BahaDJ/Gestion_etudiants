@@ -11,6 +11,7 @@ Verified on PostgreSQL 18.6 (the local test database). CI uses `postgres:16`. Ev
 | `inscriptions_dates_valides`, `inscriptions_statut_valide` | Dates are ordered; the status comes from a closed list. |
 | FKs on `inscriptions` (`RESTRICT`) and `notes.inscription_id` | A registration that carries grades cannot be deleted. |
 | `enseignants_user_id_unique` and FK `ON DELETE SET NULL` | One profile per account. Deleting an account unlinks the profile without deleting it. |
+| `enseignants_email_lower_unique` (existing) | Teacher management relies on it for duplicate profiles; `EnseignantService` turns a concurrent violation into a 422. No migration was needed for teacher management. |
 | `programmes_statut_valide` (extended) | The lifecycle statuses. This is a superset of the old list: no existing row changes. |
 | `programmes_valide_exige_specialite_et_annee` (extended to `approuve`) | An approved or active programme always has a specialty and a year. |
 | `programmes.programme_source_id` FK `RESTRICT` | A source programme cannot be deleted while copies reference it. |

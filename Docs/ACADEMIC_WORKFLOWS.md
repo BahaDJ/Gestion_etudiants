@@ -67,10 +67,27 @@ Authorization: `structure.voir` (read: academic administrator, registrar), `stru
 - UI: `/classes`, `/classes/{id}` (sidebar "Académique").
 - API: see `GRADES_AND_RESULTS.md`.
 
+## Teacher profiles — `EnseignantService`
+
+| Operation | Rules |
+|---|---|
+| Create | `nom`, `prenom` (≤ 100, normalised), `email` (valid, ≤ 255, lower-cased, unique case-insensitively). `actif` and `user_id` are refused. **No account is created** and nothing is matched by e-mail. |
+| Edit | Only `nom`, `prenom`, `email` of the profile. Never touches the linked account, its roles, the assignments or the subjects. |
+| Deactivate / reactivate | Deactivation is **refused while an assignment is current or upcoming** (no end date, or end date ≥ today): no assignment is closed automatically; replace the teacher from the programme first. The linked account is not deactivated. An inactive profile receives no new assignment (`AffectationEnseignantService`) and loses the teacher area (`/api/mes-affectations` returns 403). |
+| Delete | **Not offered** (no route). FKs from `affectations_enseignants` and `matieres` are `RESTRICT`. |
+
+Audit: `enseignant.cree`, `enseignant.modifie` (field names), `enseignant.desactive`, `enseignant.active`, plus `enseignant.compte_lie` / `enseignant.compte_delie`.
+
+Assignments are created and replaced only from the programme page (`programmes.affectations`, `AffectationEnseignantService`): the teacher page shows the full history read-only, with links to the programmes, and the subjects the teacher is responsible for (`matieres.enseignant_id`, deprecated column, read-only here).
+
+- UI: `/enseignants`, `/enseignants/{id}` (sidebar "Académique").
+- API: see `GRADES_AND_RESULTS.md`.
+
 ## Teacher account (D09) — `CompteEnseignantService`
 
-`lier` requires a user with the `enseignant` role and enforces one profile per account. `delier` removes the link. Both are admin-only.
+`lier` requires a user with the `enseignant` role and enforces one profile per account. `delier` removes the link and keeps the profile, its assignments and the account. Both need `structure.gerer`. From the teacher page, the list of eligible accounts (active, role `enseignant`, no profile yet) also needs `utilisateurs.voir`, and each action goes through a confirmation dialog.
 
 Interfaces:
 - API: `PUT|DELETE /api/enseignants/{id}/compte`.
+- UI: the teacher page and the user page.
 - Teacher area: `GET /api/mes-affectations`. The teacher is always derived from the logged-in account.
