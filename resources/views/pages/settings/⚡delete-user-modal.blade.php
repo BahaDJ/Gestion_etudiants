@@ -6,6 +6,7 @@ use App\Livewire\Actions\Logout;
 use App\Services\RoleService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 
 new class extends Component {
@@ -23,6 +24,12 @@ new class extends Component {
         ]);
 
         $user = Auth::user();
+
+        // Un compte rattaché à une fiche académique n'est jamais supprimé par son titulaire : la fiche perdrait son
+        // accès sans trace. L'administration le désactive (l'historique académique est conservé).
+        if ($user->etudiant()->exists() || $user->enseignant()->exists()) {
+            throw ValidationException::withMessages(['password' => 'Votre compte est rattaché à votre dossier académique : il ne peut pas être supprimé ici. Contactez l\'administration.']);
+        }
 
         // Le dernier super-administrateur actif ne peut pas supprimer son compte (verrou dans la transaction).
         // La déconnexion précède la suppression : elle réenregistre le jeton « se souvenir de moi » du compte.

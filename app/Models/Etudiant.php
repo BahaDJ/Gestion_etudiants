@@ -18,9 +18,11 @@ use Illuminate\Support\Carbon;
  * @property string $nom
  * @property string $prenom
  * @property string $email
+ * @property int|null $user_id Compte lié (jamais assignable en masse) : CompteEtudiantService uniquement.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Classe $classe
+ * @property-read User|null $user
  */
 #[Fillable(['classe_id', 'nom', 'prenom', 'email'])]
 class Etudiant extends Model
@@ -34,6 +36,14 @@ class Etudiant extends Model
     public function classe(): BelongsTo
     {
         return $this->belongsTo(Classe::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     /**

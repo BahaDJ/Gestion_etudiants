@@ -14,9 +14,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Fiches enseignants (profil académique). Une fiche n'est jamais supprimée : elle est désactivée. Le compte
- * de connexion éventuel reste géré par CompteEnseignantService (liaison explicite, D09) et par
- * UtilisateurService : rien ici ne crée, ne modifie ni ne désactive un compte utilisateur.
+ * Fiches enseignants (profil académique). Une fiche n'est jamais supprimée : elle est désactivée. Le compte de
+ * connexion est provisionné à la création (ProvisionnementCompteService, même transaction) ; ensuite il reste géré
+ * par CompteEnseignantService (liaison, D09) et UtilisateurService : rien ici ne le modifie ni ne le désactive.
  */
 class EnseignantService
 {
@@ -66,11 +66,12 @@ class EnseignantService
         $enseignant = $this->enregistrer(function () use ($donnees): Enseignant {
             $enseignant = Enseignant::query()->create(Arr::only($donnees, ['nom', 'prenom', 'email']) + ['actif' => true]);
             $this->journal->enregistrer('enseignant.cree', $enseignant);
+            app(ProvisionnementCompteService::class)->enseignant($enseignant);
 
             return $enseignant;
         });
 
-        return $this->charger($enseignant);
+        return $this->charger($enseignant->refresh());
     }
 
     /**

@@ -33,26 +33,29 @@
     --color-gray-500: var(--color-zinc-500);
     --color-gray-800: var(--color-zinc-800);
 
-    /* Primaire : bleu académique, profond et peu saturé. Consommé par Flux via --color-accent. */
-    --color-brand-50: #eef3fb;
-    --color-brand-100: #dbe5f6;
-    --color-brand-200: #bccfee;
-    --color-brand-300: #8eade0;
-    --color-brand-400: #5f86cd;
-    --color-brand-500: #3f67b8;
-    --color-brand-600: #30529c;
-    --color-brand-700: #29447f;
-    --color-brand-800: #243a69;
-    --color-brand-900: #1f3157;
-    --color-brand-950: #131e38;
+    /*
+     * Primaire : bleu pétrole de l'emblème de la Faculté des Sciences et Techniques de Sidi Bouzid
+     * (#1f7fa8 / #104060 relevés sur le logo officiel). Consommé par Flux via --color-accent.
+     */
+    --color-brand-50: #edf6fa;
+    --color-brand-100: #d4e9f2;
+    --color-brand-200: #a9d2e5;
+    --color-brand-300: #74b4d3;
+    --color-brand-400: #3f93bd;
+    --color-brand-500: #2079a5;
+    --color-brand-600: #1a6489;
+    --color-brand-700: #16516f;
+    --color-brand-800: #14435b;
+    --color-brand-900: #11364a;
+    --color-brand-950: #0b2231;
 
-    /* Secondaire : sarcelle, réservée aux accents ponctuels (logo, seconde série de graphique). */
-    --color-secondary-50: #edf8f6;
-    --color-secondary-100: #d3eeea;
-    --color-secondary-300: #72c2b7;
-    --color-secondary-500: #2a887c;
-    --color-secondary-600: #206e65;
-    --color-secondary-700: #1d5953;
+    /* Secondaire : orangé de l'emblème, réservé aux accents ponctuels (filet, surtitre, seconde série de graphique). */
+    --color-secondary-50: #fef6e7;
+    --color-secondary-100: #fcebc6;
+    --color-secondary-300: #f5bb55;
+    --color-secondary-500: #e08a0b;
+    --color-secondary-600: #b96f07;
+    --color-secondary-700: #8f5508;
 
     --color-accent: var(--color-brand-600);
     --color-accent-content: var(--color-brand-700);

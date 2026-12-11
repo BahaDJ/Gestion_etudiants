@@ -23,6 +23,41 @@ new #[Title('Tableau de bord')] class extends Component {
         return app(StatistiquesService::class)->tableauDeBord();
     }
 
+    /**
+     * Circuits académiques : visibles par l'administration académique et la scolarité seulement.
+     *
+     * @return array<string, int>|null
+     */
+    #[Computed]
+    public function flux(): ?array
+    {
+        return auth()->user()?->aPermission(App\Enums\Permission::NotesValider, App\Enums\Permission::InscriptionsGerer)
+            ? app(StatistiquesService::class)->fluxAcademiques() : null;
+    }
+
+    /**
+     * Espace enseignant : compteurs réels de son périmètre (affectations en cours, ses feuilles).
+     *
+     * @return array<string, mixed>|null
+     */
+    #[Computed]
+    public function enseignement(): ?array
+    {
+        $user = auth()->user();
+
+        return $user?->aPermission(App\Enums\Permission::NotesSaisirSiennes) && $user->enseignant !== null
+            ? app(App\Services\EspaceEnseignantService::class)->tableauDeBord($user) : null;
+    }
+
+    /** Espace étudiant : fiche liée au compte (jamais un paramètre). */
+    #[Computed]
+    public function etudiant(): ?App\Models\Etudiant
+    {
+        $user = auth()->user();
+
+        return $user?->aPermission(App\Enums\Permission::DossierVoirSien) ? $user->etudiant()->with('classe.programme.anneeUniversitaire', 'classe.programme.specialite')->first() : null;
+    }
+
     #[Computed]
     public function notesRecentes(): Collection
     {
@@ -36,14 +71,177 @@ new #[Title('Tableau de bord')] class extends Component {
         description="Vue d'ensemble de la scolarité : effectifs, programmes et notes saisies."
     />
 
+    @if ($this->enseignement !== null)
+        @php
+            $e = $this->enseignement;
+            $f = $e['feuilles'];
+        @endphp
+        <section class="mb-6" aria-labelledby="espace-enseignant">
+            <flux:heading id="espace-enseignant" size="lg" level="2" class="mb-3">Mon enseignement</flux:heading>
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <x-ui.stat-card label="Matières en cours" :value="$e['matieres']" :hint="$e['programmes'].' programme(s) · '.$e['classes'].' classe(s)'" icon="book-open" :href="route('mes-affectations')" />
+                <x-ui.stat-card label="Étudiants concernés" :value="$e['etudiants']" icon="users" :href="route('mes-etudiants')" />
+                <x-ui.stat-card label="Brouillons à compléter" :value="$f['brouillon'] ?? 0" :hint="$e['a_corriger'].' renvoyée(s) à corriger'" icon="pencil-square" :href="route('feuilles.index', ['statut' => 'brouillon'])" />
+                <x-ui.stat-card label="En revue ou publiées" :value="($f['soumise'] ?? 0) + ($f['en_revue'] ?? 0) + ($f['approuvee'] ?? 0)" :hint="(($f['publiee'] ?? 0) + ($f['verrouillee'] ?? 0)).' publiée(s) ou verrouillée(s)'" icon="eye" :href="route('feuilles.index')" />
+            </div>
+            @if ($e['a_corriger'] > 0)
+                <flux:callout icon="arrow-uturn-left" variant="warning" class="mt-4">
+                    <flux:callout.heading>{{ $e['a_corriger'] }} feuille(s) renvoyée(s) par la revue</flux:callout.heading>
+                    <flux:callout.text>Corrigez-les puis soumettez-les de nouveau. <flux:link :href="route('feuilles.index', ['statut' => 'a_corriger'])" wire:navigate>Voir les feuilles à corriger</flux:link></flux:callout.text>
+                </flux:callout>
+            @endif
+            @foreach ($e['controles'] as $c)
+                <flux:callout icon="arrow-path-rounded-square" variant="secondary" class="mt-4" wire:key="ctrl-{{ $c['session']->id }}-{{ $c['matiere']->id }}">
+                    <flux:callout.heading>Contrôle : {{ $c['matiere']->matiere->intitule }} ({{ $c['inscrits'] }} inscrit(s))</flux:callout.heading>
+                    <flux:callout.text>
+                        {{ $c['session']->libelle }} —
+                        {{ $c['feuille'] ? 'feuille '.mb_strtolower($c['feuille']->statut->libelle()).'.' : 'aucune feuille de contrôle créée.' }}
+                        <flux:link :href="$c['feuille'] ? route('feuilles.show', $c['feuille']) : route('feuilles.index', ['matiere' => $c['matiere']->id])" wire:navigate>{{ $c['feuille'] ? 'Ouvrir la feuille' : 'Créer la feuille' }}</flux:link>
+                    </flux:callout.text>
+                </flux:callout>
+            @endforeach
+        </section>
+    @endif
+
+    @if ($this->etudiant !== null)
+        @php
+            $et = $this->etudiant;
+            $espace = app(App\Services\EspaceEtudiantService::class);
+            $references = $espace->resultatsDeReference($et);
+            $actions = $espace->actionsAttendues($et);
+            $decision = $espace->decision($et);
+            $dernieres = $espace->dernieresNotes($et);
+        @endphp
+        <section class="mb-6 space-y-4" aria-labelledby="espace-etudiant">
+            <div class="app-card flex flex-wrap items-center gap-4 p-5">
+                <div class="me-auto min-w-0">
+                    <flux:heading id="espace-etudiant" size="lg" level="2">{{ $et->prenom }} {{ $et->nom }}</flux:heading>
+                    <flux:text class="text-sm">
+                        Classe {{ $et->classe->code }}
+                        @if ($et->classe->programme)
+                            · {{ $et->classe->programme->libelleCourt() }} · {{ $et->classe->programme->anneeUniversitaire?->libelle ?? 'année non renseignée' }}
+                        @endif
+                    </flux:text>
+                </div>
+                <flux:button size="sm" icon="identification" :href="route('mon-dossier')" wire:navigate>Mon dossier</flux:button>
+            </div>
+
+            @if ($actions !== [])
+                <flux:callout icon="bell-alert" variant="warning">
+                    <flux:callout.heading>Actions attendues</flux:callout.heading>
+                    <ul class="mt-1 space-y-1 text-sm">
+                        @foreach ($actions as $a)
+                            <li><flux:link :href="$a['href']" wire:navigate>{{ $a['libelle'] }}</flux:link> — {{ $a['aide'] }}</li>
+                        @endforeach
+                    </ul>
+                </flux:callout>
+            @endif
+
+            <div class="grid gap-4 lg:grid-cols-2">
+                <section class="app-card" aria-labelledby="resultats-officiels">
+                    <div class="app-toolbar flex items-center">
+                        <flux:heading id="resultats-officiels" class="me-auto">Résultats officiels</flux:heading>
+                        <flux:link :href="route('mes-notes')" wire:navigate class="text-sm">Détail</flux:link>
+                    </div>
+                    @if ($references->isEmpty())
+                        <x-ui.empty-state icon="document-text" title="Aucun résultat officiel" description="Vos résultats apparaîtront ici lorsque l'administration les aura arrêtés. Vos notes publiées restent consultables dans Mes notes." />
+                    @else
+                        <ul class="divide-y divide-line">
+                            @foreach ($references as $r)
+                                @php [$lib, $coul] = App\Support\NoeudResultat::libelle($r->decision); @endphp
+                                <li class="flex flex-wrap items-center gap-2 px-5 py-3" wire:key="ref-{{ $r->id }}">
+                                    <span class="me-auto text-sm">{{ $r->periode === 'ANNEE' ? 'Année' : $r->periode }} · {{ $r->programme->libelleCourt() }}
+                                        @if ($r->session === 'controle')<flux:badge size="sm" color="violet">Après contrôle</flux:badge>@endif
+                                    </span>
+                                    <span class="tabular font-semibold">{{ $r->detail['arbre']['moyenne'] !== null ? str_replace('.', ',', $r->detail['arbre']['moyenne']) : App\Support\NoeudResultat::libelle($r->statut_calcul)[0] }}</span>
+                                    <flux:badge size="sm" :color="$coul">{{ $lib }}</flux:badge>
+                                    @if ($r->a_recalculer)
+                                        <flux:badge size="sm" color="amber">En cours de révision</flux:badge>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </section>
+
+                <section class="app-card" aria-labelledby="dernieres-notes">
+                    <div class="app-toolbar flex items-center">
+                        <flux:heading id="dernieres-notes" class="me-auto">Dernières notes publiées</flux:heading>
+                        <flux:link :href="route('mes-notes')" wire:navigate class="text-sm">Toutes mes notes</flux:link>
+                    </div>
+                    @if ($dernieres->isEmpty())
+                        <x-ui.empty-state icon="clipboard-document-list" title="Aucune note publiée" description="Vos notes apparaissent ici dès leur publication officielle." />
+                    @else
+                        <ul class="divide-y divide-line">
+                            @foreach ($dernieres as $s)
+                                <li class="flex flex-wrap items-center gap-2 px-5 py-3" wire:key="n-{{ $s->id }}">
+                                    <span class="me-auto text-sm">{{ $s->feuille->programmeMatiere->matiere->intitule }} · {{ $s->feuille->libelle }}
+                                        @if ($s->feuille->session_controle_id !== null)<flux:badge size="sm" color="violet">Contrôle</flux:badge>@endif
+                                    </span>
+                                    <span class="tabular font-semibold">{{ $s->statut === App\Enums\StatutSaisie::Note ? str_replace('.', ',', (string) $s->valeur) : $s->statut->libelle() }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </section>
+            </div>
+
+            <div class="app-card flex flex-wrap items-center gap-3 p-5">
+                <div class="me-auto">
+                    <div class="font-medium">Décision de progression</div>
+                    <flux:text class="text-sm">
+                        @if ($decision)
+                            {{ $decision->decision === 'admis' ? 'Admis(e)' : 'Redoublement' }}, confirmée le {{ $decision->created_at?->format('d/m/Y') }} par l'administration.
+                        @else
+                            Aucune décision confirmée par l'administration pour l'instant.
+                        @endif
+                    </flux:text>
+                </div>
+                <flux:button size="sm" icon="map" :href="route('mon-parcours')" wire:navigate>Mon parcours</flux:button>
+            </div>
+        </section>
+    @endif
+
     @if (! $this->estAdmin)
-        <flux:callout icon="information-circle" variant="secondary">
-            <flux:callout.heading>Accès restreint</flux:callout.heading>
-            <flux:callout.text>
-                La gestion des étudiants, des matières, des notes et des programmes est réservée aux administrateurs.
-                Contactez un administrateur si vous avez besoin d'un accès.
-            </flux:callout.text>
-        </flux:callout>
+        @php
+            // Raccourcis vers les seuls espaces ouverts au compte (mêmes Policies que la barre latérale).
+            $u = auth()->user();
+            $espaces = array_filter([
+                $u->can('dossier.voir_sien') ? ['libelle' => 'Mon dossier', 'aide' => 'Votre inscription, votre programme et votre historique.', 'icone' => 'identification', 'href' => route('mon-dossier')] : null,
+                $u->can('dossier.voir_sien') ? ['libelle' => 'Mes notes', 'aide' => 'Vos notes officielles publiées.', 'icone' => 'clipboard-document-list', 'href' => route('mes-notes')] : null,
+                $u->can('notes.saisir_siennes') ? ['libelle' => 'Saisie des notes', 'aide' => 'Vos feuilles de notes : saisie, soumission, retours.', 'icone' => 'pencil-square', 'href' => route('feuilles.index')] : null,
+                $u->can('affectations.voir_siennes') ? ['libelle' => 'Mes affectations', 'aide' => 'Les matières qui vous sont confiées.', 'icone' => 'arrows-right-left', 'href' => route('mes-affectations')] : null,
+                $u->can('programmes.coordonner') ? ['libelle' => 'Feuilles de notes', 'aide' => 'Suivi et revue des notes de vos programmes.', 'icone' => 'clipboard-document-check', 'href' => route('feuilles.index')] : null,
+                $u->can('viewAny', App\Models\Programme::class) ? ['libelle' => 'Programmes', 'aide' => 'Les programmes que vous pouvez consulter.', 'icone' => 'academic-cap', 'href' => route('programmes.index')] : null,
+                $u->can('viewAny', App\Models\User::class) ? ['libelle' => 'Utilisateurs', 'aide' => 'Comptes, rôles et sécurité.', 'icone' => 'user-group', 'href' => route('utilisateurs.index')] : null,
+            ]);
+        @endphp
+
+        @if ($espaces === [])
+            <flux:callout icon="information-circle" variant="secondary">
+                <flux:callout.heading>Accès restreint</flux:callout.heading>
+                <flux:callout.text>
+                    La gestion des étudiants, des matières, des notes et des programmes est réservée aux administrateurs.
+                    Contactez un administrateur si vous avez besoin d'un accès.
+                </flux:callout.text>
+            </flux:callout>
+        @else
+            <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                @foreach ($espaces as $espace)
+                    <li>
+                        <a href="{{ $espace['href'] }}" wire:navigate class="app-card flex items-start gap-3 p-5 transition hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-600">
+                            <div class="rounded-lg bg-brand-50 p-2 text-brand-700 dark:bg-white/5 dark:text-brand-300">
+                                <flux:icon :name="$espace['icone']" class="size-5" />
+                            </div>
+                            <div class="min-w-0">
+                                <div class="font-medium text-zinc-900 dark:text-white">{{ $espace['libelle'] }}</div>
+                                <flux:text class="mt-0.5 text-sm">{{ $espace['aide'] }}</flux:text>
+                            </div>
+                        </a>
+                    </li>
+                @endforeach
+            </ul>
+        @endif
     @else
         @php
             $stats = $this->stats;
@@ -67,6 +265,29 @@ new #[Title('Tableau de bord')] class extends Component {
                 ['valeur' => $stats['a_traiter']['programmes_brouillon'], 'libelle' => 'Programmes en brouillon', 'aide' => 'Saisie de notes impossible tant qu\'ils ne sont pas validés.', 'icone' => 'academic-cap', 'href' => route('programmes.index', ['statut' => 'brouillon'])],
             ];
         @endphp
+
+        @if ($this->flux !== null)
+            <section class="app-card mt-6" aria-labelledby="circuits">
+                <div class="px-5 pt-4">
+                    <flux:heading id="circuits">Circuits académiques</flux:heading>
+                </div>
+                <dl class="grid gap-4 p-5 sm:grid-cols-3 xl:grid-cols-6">
+                    @foreach ([
+                        'regles_soumises' => 'Versions de règles à approuver',
+                        'resultats_a_recalculer' => 'Résultats figés à recalculer',
+                        'sessions_controle_ouvertes' => 'Sessions de contrôle en cours',
+                        'capitalisations_proposees' => 'Capitalisations à décider',
+                        'choix_options_en_attente' => 'Choix d\'options à valider',
+                        'decisions_progression' => 'Décisions de progression confirmées',
+                    ] as $cle => $libelle)
+                        <div wire:key="flux-{{ $cle }}">
+                            <dt class="text-sm text-zinc-600 dark:text-zinc-300">{{ $libelle }}</dt>
+                            <dd class="tabular text-2xl font-semibold text-zinc-900 dark:text-white">{{ $this->flux[$cle] }}</dd>
+                        </div>
+                    @endforeach
+                </dl>
+            </section>
+        @endif
 
         <section class="app-card mt-6" aria-labelledby="a-traiter">
             <div class="px-5 pt-4">

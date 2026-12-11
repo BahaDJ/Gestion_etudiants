@@ -13,7 +13,6 @@ use App\Models\UniteEnseignement;
 use App\Models\User;
 use App\Services\EtudiantService;
 use App\Services\InscriptionService;
-use App\Services\NoteService;
 use Illuminate\Validation\ValidationException;
 
 function inscriptions(): InscriptionService
@@ -92,7 +91,7 @@ it('closes a registration and refuses to cancel one that carries grades', functi
     $etudiant = Etudiant::factory()->create(['classe_id' => $classe->id]);
     $inscription = inscriptions()->inscrire($etudiant, ['classe_id' => $classe->id, 'annee_universitaire_id' => $programme->annee_universitaire_id]);
 
-    $note = app(NoteService::class)->enregistrer($etudiant, $configuration, 12, TypeNote::DS);
+    $note = noteViaFeuille($etudiant, $configuration, 12, TypeNote::DS);
 
     expect($note->inscription_id)->toBe($inscription->id)
         ->and(fn () => inscriptions()->cloturer($inscription, StatutInscription::Annulee))->toThrow(ValidationException::class)

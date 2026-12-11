@@ -61,3 +61,86 @@ php artisan migrate --force
 php artisan test tests/Feature/Note tests/Feature/Reference   # nouveaux tests
 php artisan test                                              # suite complète
 ```
+
+## Cycle de vie des notes : feuilles de notes (2026-12-06)
+
+Une **feuille de notes** (`feuilles_notes`) regroupe une évaluation (type DS/EXAMEN/TP + libellé, unique par matière de programme) ; ses **saisies** (`saisies_notes`) sont les lignes par étudiant : `note` (valeur 0–20, deux décimales), `absent` ou `dispense` (jamais de valeur : CHECK en base). Une ligne absente = « non saisie », jamais zéro.
+
+```
+brouillon ──soumettre──▶ soumise ──prendre en revue──▶ en_revue ──approuver──▶ approuvee ──publier──▶ publiee ──verrouiller──▶ verrouillee
+    ▲                       │                              │
+    └──────renvoyer (motif obligatoire)────────────────────┘
+```
+
+- Les brouillons, feuilles soumises et approuvées **n'écrivent rien dans `notes`** : moyennes, résultats et API restent calculés sur les seules notes officielles.
+- **Publication** : en une transaction, chaque saisie `note` devient une note officielle via `NoteService::enregistrer` (même contrôle de contexte) avec `notes.feuille_notes_id` ; tout ou rien. Absent et dispensé ne créent pas de note (aucune règle institutionnelle ne les convertit : ils n'entrent donc dans aucune moyenne).
+- **Soumission refusée** si une ligne n'est pas saisie, si la classe est vide, ou si la configuration d'évaluation de la matière n'est pas vérifiée à 100 % (`RegleEvaluationService::estCalculable`). Les pondérations sont affichées, jamais appliquées : le rattachement type de note → composante (D02) n'est pas décidé.
+- Une note officielle issue d'une feuille ne se modifie ni ne se supprime par `/api/notes` (422) : seulement par une **demande de correction** (`corrections_notes` : valeur avant, valeur proposée, motif, demandeur, décideur, motif de décision). À l'approbation, la saisie et la note officielle sont mises à jour (ou la note retirée pour un absent) ; un conflit (saisie modifiée entre-temps) est refusé.
+- Concurrence : chaque transition relit la feuille sous `SELECT … FOR UPDATE` ; index uniques (une saisie par étudiant et feuille, une note officielle par étudiant et feuille, une demande de correction en attente par saisie).
+- Journal : `feuille.creee`, `feuille.saisies_enregistrees`, `feuille.statut` (de, vers, motif), `feuille.supprimee`, `feuille.correction_demandee|approuvee|rejetee`.
+- Droits : voir `SECURITY_AND_PERMISSIONS.md` § Grade sheets.
+
+### Durcissement (2026-12-06)
+
+- `POST /api/notes` et le formulaire `/notes` refusent `programme_matiere_id` (422) : les notes de matière de programme ne se créent que par publication d'une feuille. `NoteService::enregistrer` exige la feuille, relue sous verrou à l'état « approuvée », et une saisie « note » de même valeur : un appel direct ne peut pas fabriquer de note.
+- Toute note rattachée à un programme (publiée ou antérieure au cycle) est en lecture seule pour la gestion directe (`NotePolicy` 403, `NoteService` 422). Le chemin historique (D11) reste modifiable et est journalisé.
+- Effectif d'une feuille = étudiants dont la classe **actuelle** suit le programme de la matière (même règle que le contrôle de contexte, D08 en attente). Les saisies d'un étudiant sorti du programme bloquent soumission et approbation jusqu'à leur retrait (« Retirer » dans la feuille).
+- Limites : l'effectif ne tient pas compte du statut d'inscription ni d'une inscription par matière (dispenses, redoublants partiels) — aucune donnée ne les décrit ; aucune contrainte en base n'impose `feuille_notes_id` aux notes de programme (garantie applicative).
+
+## Moteur de calcul académique (2026-12-06)
+
+Registre des décisions et sources : `ACADEMIC_DECISION_REGISTER.md`.
+
+- **Entrées** : uniquement les saisies des feuilles `publiee` ou `verrouillee` (`MoteurResultatsService`). Brouillons, feuilles soumises / en revue / approuvées et notes historiques sans programme (D11) sont exclus.
+- **Règles** : une version de `regles_academiques` (par année universitaire) ; chaque paramètre absent = non décidé, jamais supposé. Pages : `/regles-academiques` (versions, diagnostic de configuration) et `/programmes/{id}/resultats` (aperçu, simulation avec un brouillon, explications, figeage, recalcul).
+- **Niveaux** :
+  - ECUE = Σ (moyenne de la composante × poids) / Σ poids des composantes présentes, poids issus de `regles_evaluation` (configuration vérifiée totalisant 100). Moyenne d'une composante = moyenne arithmétique de ses notes (si `combinaison` décidée). Composante sans note ou absence → **incomplet** ; dispense → composante exclue et poids renormalisés seulement si `dispense = exclure_composante`.
+  - UE = Σ (ECUE × coefficient ou crédits d'ECUE) / Σ poids ; semestre = Σ (UE × coefficient ou crédits d'UE) / Σ poids ; année = moyenne des semestres à poids égal ou pondérée par leurs crédits.
+  - Décision : UE validée si moyenne publiée ≥ seuil ; semestre validé si toutes ses UE le sont, ou par compensation (`semestre`) ; année validée si tous les semestres le sont, ou par compensation (`annee`) ; mention seulement si l'année est validée et que la version définit des mentions.
+- **Statuts** : `calcule`, `incomplet` (évaluation manquante), `non_evalue` (aucune note publiée), `non_calculable` (configuration ou règle manquante, UE optionnelle D07) ; décision `validee`, `validee_par_compensation`, `non_validee`, `non_determinee`.
+- **Précision** : rationnels exacts (`App\Support\Fraction`, dépassement détecté) ; la moyenne exacte (« num/den ») et la valeur publiée arrondie (décimales et mode de la version) sont toutes deux enregistrées ; aucun arrondi intermédiaire.
+- **Résultats officiels** (`resultats_academiques`) : figés par `notes.valider` avec la version **approuvée** ; idempotent ; détail complet (paramètres, arbre, horodatage). Une correction de note approuvée marque les résultats concernés « à recalculer » sans les modifier ; le recalcul est explicite, motivé, journalisé (avant/après) et conserve l'ancien résultat. L'étudiant ne voit que ses résultats figés actifs (`/mes-notes`).
+
+## Contrôle, capitalisation, options, crédits et progression (2026-12-07)
+
+- **Session de contrôle** :
+  - Les notes de rattrapage se saisissent sur des feuilles dédiées (`feuilles_notes.session_controle_id`). Une telle feuille :
+    - n'est créée qu'en phase « examens » ;
+    - est de type EXAMEN ;
+    - a pour effectif les seuls inscrits ;
+    - suit le même cycle de vie que les autres feuilles.
+  - Le moteur (`calculer(..., session: 'controle')`) applique `controle_effet` à la composante `controle_composante`. Un étudiant absent au contrôle suit `controle_absence`.
+  - Les résultats de contrôle sont figés à part (`session = 'controle'`). Le résultat principal reste actif et inchangé. `ResultatsAcademiquesService::officiel()` retient le contrôle s'il existe.
+  - Page `programmes/{id}/resultats` : sélecteur de session.
+- **Capitalisation** :
+  - Une capitalisation approuvée valide l'UE cible avec la moyenne exacte d'origine. Le moteur l'explique dans l'arbre de calcul.
+  - Une révocation la retire.
+  - Dans les deux cas, les résultats figés sont signalés « à recalculer ».
+- **Options** : seules les UE choisies et validées entrent dans le calcul. Si le nombre de choix validés n'est pas atteint, le semestre est « non calculable ».
+- **Crédits et progression** (`ProgressionService`) :
+  - Calculés à partir des seuls résultats officiels.
+  - Les crédits sont ceux des UE, jamais leurs coefficients.
+  - Statuts : admis, redoublement, contrôle en attente, décision en attente, indéterminé.
+  - Une décision n'est effective qu'après confirmation administrative.
+- **Pages** :
+  - Administration : `programmes/{id}/controle`, `programmes/{id}/options`, `programmes/{id}/progression`.
+  - Espace étudiant : `mon-parcours`.
+  - `mes-notes` signale les notes de contrôle.
+  - Le tableau de bord affiche les compteurs des circuits.
+
+## Stabilisation (2026-12-08)
+
+- **Une feuille de contrôle par élément et par session.**
+  - Le service refuse une seconde feuille, sous verrou de la session, et vérifie de nouveau sous ce verrou que la session est en phase d'examens.
+  - L'index `feuilles_notes_controle_unique` (migration `2026_12_08_100000`, en attente) empêche aussi les doublons en base.
+- **Notes de contrôle et inscriptions.** Le moteur ne lit une note de contrôle que pour un étudiant dont l'inscription à cette épreuve est **active**.
+- **Moyenne indicative (chemin historique).** `ResultatEtudiantService` exclut les notes issues de feuilles de contrôle. Une note de rattrapage n'est jamais moyennée avec la note principale ; son effet relève du moteur académique (D-RESIT-02).
+- **Résultats périmés.** Plusieurs opérations signalent les résultats figés concernés « à recalculer » :
+  - validation ou annulation d'un choix d'option ;
+  - décision de capitalisation ;
+  - correction de note.
+
+  Tant qu'un résultat officiel utilisé est dans cet état, l'évaluation de progression est « indéterminée ».
+- **Pagination.**
+  - Les pages Progression, Contrôle et Résultats n'évaluent que les 25 étudiants affichés, avec une recherche par nom, prénom, e-mail ou classe.
+  - Le figeage reste une opération sur toute la cohorte, dans une transaction.

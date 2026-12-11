@@ -39,3 +39,9 @@ yarn-error.log
 /boost.json
 /opencode.json
 /opencode.jsonc
+
+# Sauvegardes de base de données (données personnelles) : jamais versionnées.
+/*.dump
+
+# Identifiants locaux générés par demo:populate
+/DEMO_CREDENTIALS.md

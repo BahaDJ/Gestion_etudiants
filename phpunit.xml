@@ -18,6 +18,8 @@
         </include>
     </source>
     <php>
+        <!-- La suite complète (≈ 850 tests, rendus Livewire) dépasse de peu les 128 Mo par défaut de PHP. -->
+        <ini name="memory_limit" value="512M"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_LOCALE" value="fr"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>

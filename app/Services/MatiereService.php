@@ -32,17 +32,19 @@ class MatiereService
         // Défense en profondeur : seuls les champs explicitement autorisés peuvent servir au tri.
         $tri = in_array($tri, IndexMatiereRequest::TRIS_AUTORISES, true) ? $tri : 'intitule';
         $sens = ($filtres['sort_dir'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
+        $enseignantId = $filtres['enseignant_id'] ?? null;
+        $recherche = $filtres['search'] ?? null;
 
         $query = Matiere::query()
             ->with('enseignant')
             ->withCount('notes')
             ->when(
-                filled($filtres['enseignant_id'] ?? null),
-                fn (Builder $query) => $query->where('enseignant_id', (int) $filtres['enseignant_id'])
+                filled($enseignantId),
+                fn (Builder $query) => $query->where('enseignant_id', (int) $enseignantId)
             )
             ->when(
-                filled($filtres['search'] ?? null),
-                fn (Builder $query) => $this->appliquerRecherche($query, (string) $filtres['search'])
+                filled($recherche),
+                fn (Builder $query) => $this->appliquerRecherche($query, (string) $recherche)
             );
 
         // Tri sur l'intitulé insensible à la casse, comme l'index d'unicité lower(intitule).

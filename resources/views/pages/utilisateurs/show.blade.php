@@ -8,6 +8,7 @@ use App\Models\JournalAudit;
 use App\Models\Programme;
 use App\Models\User;
 use App\Services\CompteEnseignantService;
+use App\Services\InvitationCompteService;
 use App\Services\JournalAuditService;
 use App\Services\RoleService;
 use App\Services\SessionsUtilisateurService;
@@ -44,7 +45,7 @@ new #[Title('Utilisateur')] class extends Component {
     #[Computed]
     public function utilisateur(): User
     {
-        return User::query()->with(['attributionsRoles.attributeur:id,name', 'enseignant'])->findOrFail($this->utilisateurId);
+        return User::query()->with(['attributionsRoles.attributeur:id,name', 'enseignant', 'etudiant.classe:id,code', 'derniereInvitation'])->findOrFail($this->utilisateurId);
     }
 
     /**
@@ -142,6 +143,28 @@ new #[Title('Utilisateur')] class extends Component {
             ? Flux::toast(variant: 'success', text: 'Lien de réinitialisation envoyé à '.$this->utilisateur->email.'.')
             : Flux::toast(variant: 'warning', text: 'Lien non envoyé : une demande récente est déjà en cours.');
         $this->rafraichir();
+    }
+
+    public function renvoyerInvitation(): void
+    {
+        $utilisateur = $this->utilisateur;
+        Gate::authorize('gererInvitation', $utilisateur);
+
+        $invitation = app(InvitationCompteService::class)->inviter($utilisateur);
+        $this->rafraichir();
+        $invitation->refresh()->envoyee_le
+            ? Flux::toast(variant: 'success', text: 'Nouvelle invitation envoyée à '.$utilisateur->email.' ; la précédente ne fonctionne plus.')
+            : Flux::toast(variant: 'danger', text: 'L\'envoi du courriel a échoué. Vérifiez la configuration de messagerie puis renvoyez l\'invitation.');
+    }
+
+    public function revoquerInvitation(): void
+    {
+        $utilisateur = $this->utilisateur;
+        Gate::authorize('gererInvitation', $utilisateur);
+
+        app(InvitationCompteService::class)->revoquer($utilisateur, 'revoquee_par_administration');
+        $this->rafraichir();
+        Flux::toast(variant: 'success', text: 'Invitation révoquée : le lien envoyé ne fonctionne plus.');
     }
 
     public function revoquerSessions(): void
@@ -261,6 +284,26 @@ new #[Title('Utilisateur')] class extends Component {
                     <dd><flux:badge size="sm" :color="$u->actif ? 'green' : 'zinc'">{{ $u->actif ? 'Actif' : 'Désactivé' }}</flux:badge></dd>
                 </div>
                 <div>
+                    <dt class="text-zinc-500 dark:text-zinc-400">Activation</dt>
+                    <dd class="space-y-1">
+                        <x-ui.etat-acces :user="$u" />
+                        @if ($u->active_le)
+                            <div class="tabular text-xs text-zinc-500 dark:text-zinc-400">Activé le {{ $u->active_le->format('d/m/Y H:i') }}</div>
+                        @elseif ($u->derniereInvitation)
+                            @php($inv = $u->derniereInvitation)
+                            <div class="tabular text-xs text-zinc-500 dark:text-zinc-400">
+                                Invitation créée le {{ $inv->created_at?->format('d/m/Y H:i') }}
+                                · {{ $inv->envoyee_le ? 'envoyée le '.$inv->envoyee_le->format('d/m/Y H:i') : ($inv->echec_envoi_le ? 'envoi échoué le '.$inv->echec_envoi_le->format('d/m/Y H:i') : 'en cours d\'envoi') }}
+                                · expire le {{ $inv->expire_le->format('d/m/Y H:i') }}
+                            </div>
+                        @endif
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-zinc-500 dark:text-zinc-400">Dernière connexion</dt>
+                    <dd class="tabular font-medium">{{ $u->derniere_connexion_le?->format('d/m/Y H:i') ?? 'Jamais (ou non suivie)' }}</dd>
+                </div>
+                <div>
                     <dt class="text-zinc-500 dark:text-zinc-400">Sécurité</dt>
                     <dd class="font-medium">
                         E-mail {{ $u->email_verified_at ? 'vérifié' : 'non vérifié' }} ·
@@ -275,7 +318,17 @@ new #[Title('Utilisateur')] class extends Component {
 
             @can('update', $u)
                 <div class="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
-                    <flux:button size="sm" icon="key" wire:click="envoyerLien">Envoyer un lien de réinitialisation</flux:button>
+                    @if ($u->active_le === null && $u->actif)
+                        @can('gererInvitation', $u)
+                            <flux:button size="sm" icon="envelope" wire:click="renvoyerInvitation" wire:confirm="Envoyer une nouvelle invitation d'activation à {{ $u->email }} ? La précédente ne fonctionnera plus.">{{ $u->derniereInvitation ? 'Renvoyer l\'invitation' : 'Envoyer une invitation' }}</flux:button>
+                            @if ($u->derniereInvitation?->enAttente())
+                                <flux:button size="sm" icon="no-symbol" wire:click="revoquerInvitation" wire:confirm="Révoquer l'invitation en cours ? Le lien envoyé ne fonctionnera plus.">Révoquer l'invitation</flux:button>
+                            @endif
+                        @endcan
+                    @endif
+                    @if ($u->active_le !== null || $u->derniereInvitation === null)
+                        <flux:button size="sm" icon="key" wire:click="envoyerLien">Envoyer un lien de réinitialisation</flux:button>
+                    @endif
                     <flux:button size="sm" icon="arrow-right-start-on-rectangle" wire:click="revoquerSessions">Fermer les sessions</flux:button>
                     @can('changerStatut', $u)
                         <flux:modal.trigger name="utilisateur-statut">
@@ -355,6 +408,20 @@ new #[Title('Utilisateur')] class extends Component {
         <section class="app-card p-5">
             <flux:heading>Profil académique</flux:heading>
             <flux:error name="user_id" />
+            @if ($u->etudiant)
+                <div class="mt-3 text-sm">
+                    Fiche étudiant :
+                    @can('view', $u->etudiant)
+                        <flux:link :href="route('etudiants.show', $u->etudiant)" wire:navigate>{{ $u->etudiant->prenom }} {{ $u->etudiant->nom }}</flux:link>
+                    @else
+                        <span class="font-medium">{{ $u->etudiant->prenom }} {{ $u->etudiant->nom }}</span>
+                    @endcan
+                    · {{ $u->etudiant->classe->code }}
+                    @unless ($u->aRole(Role::Etudiant))
+                        <flux:badge size="sm" color="amber">Rôle « Étudiant » manquant</flux:badge>
+                    @endunless
+                </div>
+            @endif
             @if ($u->enseignant)
                 <div class="mt-3 flex items-center justify-between gap-2 text-sm">
                     <span>Fiche enseignant : <span class="font-medium">{{ $u->enseignant->prenom }} {{ $u->enseignant->nom }}</span></span>
@@ -372,8 +439,8 @@ new #[Title('Utilisateur')] class extends Component {
                     </flux:select>
                     <flux:button type="submit" icon="link">Lier</flux:button>
                 </form>
-            @else
-                <flux:text class="mt-3 text-sm">Aucune fiche liée. Une fiche enseignant ne peut être liée qu'à un compte ayant le rôle « Enseignant ».</flux:text>
+            @elseif (! $u->etudiant)
+                <flux:text class="mt-3 text-sm">Aucune fiche liée. Une fiche enseignant ne peut être liée qu'à un compte ayant le rôle « Enseignant » ; une fiche étudiant se lie depuis la fiche de l'étudiant.</flux:text>
             @endif
         </section>
 
@@ -409,6 +476,10 @@ new #[Title('Utilisateur')] class extends Component {
                             @case('utilisateur.active') a réactivé le compte @break
                             @case('utilisateur.desactive') a désactivé le compte @break
                             @case('utilisateur.lien_reinitialisation') a envoyé un lien de réinitialisation @break
+                            @case('compte.invitation_creee') a créé une invitation d'activation @break
+                            @case('compte.invitation_echec') — échec d'envoi de l'invitation @break
+                            @case('compte.invitation_revoquee') a révoqué l'invitation ({{ $entree->details['motif'] ?? '' }}) @break
+                            @case('compte.active') — compte activé ({{ ['reinitialisation' => 'réinitialisation du mot de passe', 'connexion' => 'première connexion suivie'][$entree->details['origine'] ?? ''] ?? 'invitation' }}) @break
                             @case('utilisateur.sessions_revoquees') a fermé les sessions @break
                             @default {{ $entree->action }}
                         @endswitch

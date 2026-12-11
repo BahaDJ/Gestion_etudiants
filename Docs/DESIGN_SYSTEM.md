@@ -13,28 +13,30 @@ Interface de travail pour un usage quotidien et prolongé : calme, lisible, dens
 
 ## Palette
 
-### Primaire — bleu académique (`brand`)
+### Primaire — bleu pétrole de l'emblème (`brand`)
+
+Dérivé du logo officiel de la Faculté des Sciences et Techniques de Sidi Bouzid (bleus relevés : `#1f7fa8`, `#104060`). Voir « Identité institutionnelle » plus bas.
 
 | Jeton | HEX | Usage |
 |---|---|---|
-| `brand-50` | `#eef3fb` | fond d'icône de carte statistique |
-| `brand-100` | `#dbe5f6` | |
-| `brand-200` | `#bccfee` | |
-| `brand-300` | `#8eade0` | liens et élément actif en thème sombre / barre latérale |
-| `brand-400` | `#5f86cd` | |
-| `brand-500` | `#3f67b8` | bouton primaire (thème sombre) |
-| `brand-600` | `#30529c` | **accent** : bouton primaire, barres de graphique |
-| `brand-700` | `#29447f` | liens (thème clair) |
-| `brand-800` | `#243a69` | |
-| `brand-900` | `#1f3157` | bordure de la barre latérale |
-| `brand-950` | `#131e38` | **fond de la barre latérale** |
+| `brand-50` | `#edf6fa` | fond d'icône de carte statistique |
+| `brand-100` | `#d4e9f2` | |
+| `brand-200` | `#a9d2e5` | |
+| `brand-300` | `#74b4d3` | liens et élément actif en thème sombre / barre latérale |
+| `brand-400` | `#3f93bd` | |
+| `brand-500` | `#2079a5` | bouton primaire (thème sombre) |
+| `brand-600` | `#1a6489` | **accent** : bouton primaire, barres de graphique |
+| `brand-700` | `#16516f` | liens (thème clair) |
+| `brand-800` | `#14435b` | |
+| `brand-900` | `#11364a` | bordure de la barre latérale |
+| `brand-950` | `#0b2231` | **fond de la barre latérale**, bandeaux institutionnels (accueil, connexion, courriels) |
 
 Flux lit `--color-accent` (fond des boutons primaires), `--color-accent-content` (liens, élément de navigation actif) et `--color-accent-foreground` (texte sur accent).
 
-### Secondaire — sarcelle (`secondary`)
+### Secondaire — orangé de l'emblème (`secondary`)
 
-`50 #edf8f6` · `100 #d3eeea` · `300 #72c2b7` · `500 #2a887c` · `600 #206e65` · `700 #1d5953`.
-Usage volontairement rare : tuile du logo, seconde série de graphique (effectif par classe). Ne pas l'utiliser pour des actions ni des statuts.
+`50 #fef6e7` · `100 #fcebc6` · `300 #f5bb55` · `500 #e08a0b` · `600 #b96f07` · `700 #8f5508`.
+Usage volontairement rare : filet institutionnel (4 px en tête des bandeaux), surtitres (`700` sur clair, `300` sur `brand-950`), seconde série de graphique (effectif par classe). Jamais `500`/`600` pour du texte sur fond clair. Ne pas l'utiliser pour des actions ni des statuts.
 
 ### Neutres (`zinc`, teintés bleu-gris)
 
@@ -70,19 +72,20 @@ Les **badges** (statut, mention, type de note, statut de programme) utilisent le
 
 | Paire | Ratio |
 |---|---|
-| blanc sur `brand-600` (bouton) | 7,47 |
-| `brand-700` sur blanc (lien) | 9,43 |
+| blanc sur `brand-600` (bouton) | 6,51 |
+| `brand-700` sur blanc (lien) | 8,60 |
 | `zinc-500` sur blanc / sur `canvas` / sur `zinc-50` | 5,07 / 4,57 / 4,78 |
 | `success` / `warning` / `danger` / `info` sur blanc | 5,37 / 5,19 / 6,57 / 5,39 |
-| blanc sur `brand-500` (bouton sombre) | 5,46 |
-| `brand-300` sur `zinc-900` · `zinc-400` sur `zinc-900` | 7,47 · 6,70 |
-| texte de navigation sur `brand-950` · élément actif | 10,90 · 7,24 |
-| titre de groupe de navigation (`zinc-400`, Flux) sur `brand-950` · sur barre latérale sombre | 6,50 · 7,59 |
+| blanc sur `brand-500` (bouton sombre) | 4,84 |
+| `brand-300` sur `zinc-900` · `zinc-400` sur `zinc-900` | 7,48 · 6,70 |
+| blanc sur `brand-950` · `brand-100` sur `brand-950` · `brand-300` sur `brand-950` | 16,31 · 13,00 · 7,16 |
+| titre de groupe de navigation (`zinc-400`, Flux) sur `brand-950` · sur barre latérale sombre | 6,41 · 7,59 |
+| surtitre `secondary-300` sur `brand-950` · `secondary-700` sur blanc | 9,42 · 6,05 |
 | en-tête de tableau sombre (`zinc-400` sur `surface-muted`) | 6,03 |
 | `warning` sur `warning-soft` (clair · sombre) | 5,00 · 8,26 |
 | `success` sur `zinc-100` (point sans alerte) | 4,74 |
 | élément courant du fil d'Ariane (`gray-500` → `zinc-500`) sur `canvas` | 4,57 |
-| anneau de focus `brand-600` sur blanc (élément non textuel, seuil 3) | 7,47 |
+| anneau de focus `brand-600` sur blanc (élément non textuel, seuil 3) | 6,51 |
 
 Méthode : formule de luminance relative WCAG 2.1 appliquée aux valeurs HEX ci-dessus (script Node, 2026-12-04). Les couleurs internes de Flux sont mesurées aussi : le `gray-500` d'origine de Tailwind ne donnait que 4,35:1 sur `canvas`, d'où son alignement sur `zinc-500`. Les valeurs issues de `color-mix` (thème sombre) sont mesurées sur leur équivalent sRGB approché.
 
@@ -131,3 +134,18 @@ Clair et sombre, selon la préférence « Apparence » (Flux, classe `.dark` sur
 3. Vérifier les deux thèmes ; tout texte secondaire en sombre : `dark:text-zinc-400`.
 4. Un composant réutilisé dans plus d'une page va dans `components/ui/`.
 5. Accessibilité : libellé (`aria-label`) sur tout bouton icône et tout champ sans étiquette visible ; ne jamais coder une information par la seule couleur.
+
+## Identité institutionnelle
+
+Établissement : **Faculté des Sciences et Techniques de Sidi Bouzid** (Université de Kairouan). Les informations affichées (noms, université, adresse, site) sont centralisées dans `config('scolarite.etablissement')` et proviennent uniquement du logo officiel et de documents publiés sur `fstsbz.rnu.tn` (vérifiés le 2026-12-08). Aucune date de création, statistique, téléphone ni adresse e-mail n'est affichée : non vérifiés.
+
+| Fichier (`public/images/etablissement/`) | Origine | Usage |
+|---|---|---|
+| `logo-fst-sidi-bouzid-horizontal.png` (620×98) | logo officiel fourni dans le projet (`imgi_17_header_logo.png`) | en-tête de l'accueil, volet de connexion, en-tête des courriels — **fond sombre uniquement** (texte blanc) |
+| `logo-fst-sidi-bouzid-vertical.png` (147×176) | logo officiel fourni (`imgi_61_footer_logo.png`) | pied de page de l'accueil — fond sombre uniquement |
+| `embleme-fst-sidi-bouzid.png` (110×98) | emblème extrait du logo horizontal (lettrage blanc retiré) | composant `x-app-logo-icon`, barre latérale, favicon — lisible sur fond clair |
+| `campus-*.webp` (476×135) | photographies du campus fournies dans le projet, converties en WebP | accueil, volet de connexion |
+
+Aucune image externe n'a été ajoutée. Les photographies sont de petite taille : ne pas les afficher au-delà d'environ 480 px de large (pas de fond plein écran) ; des photographies officielles en haute définition permettraient un visuel d'accueil plus ample.
+
+Pages et gabarits : page publique `welcome.blade.php` (route `home`), gabarit unique des pages d'authentification `layouts/auth/simple.blade.php` (volet institutionnel + formulaire), courriels `resources/views/vendor/mail` (en-tête, pied, thème) et `vendor/notifications/email.blade.php` (formules françaises). Les textes des courriels de réinitialisation et de vérification sont définis dans `AppServiceProvider::configurerCourrielsAuthentification()` ; leurs liens restent ceux du framework.

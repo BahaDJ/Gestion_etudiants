@@ -219,8 +219,15 @@ new #[Title('Notes')] class extends Component {
                                     <flux:table.cell class="hidden md:table-cell">{{ $note->created_at?->format('d/m/Y H:i') }}</flux:table.cell>
                                     <flux:table.cell align="end">
                                         <div class="flex justify-end gap-1">
-                                            <flux:button size="sm" variant="ghost" icon="pencil-square" aria-label="Modifier la note" wire:click="$dispatch('note-formulaire', { noteId: {{ $note->id }} })" />
-                                            <flux:button size="sm" variant="ghost" icon="trash" aria-label="Supprimer la note" wire:click="$dispatch('note-suppression', { noteId: {{ $note->id }} })" />
+                                            @can('update', $note)
+                                                <flux:button size="sm" variant="ghost" icon="pencil-square" aria-label="Modifier la note" wire:click="$dispatch('note-formulaire', { noteId: {{ $note->id }} })" />
+                                            @endcan
+                                            @can('delete', $note)
+                                                <flux:button size="sm" variant="ghost" icon="trash" aria-label="Supprimer la note" wire:click="$dispatch('note-suppression', { noteId: {{ $note->id }} })" />
+                                            @endcan
+                                            @if ($note->programme_matiere_id !== null)
+                                                <flux:badge size="sm" color="zinc">{{ $note->feuille_notes_id !== null ? 'Publiée' : 'Programme' }}</flux:badge>
+                                            @endif
                                         </div>
                                     </flux:table.cell>
                                 </flux:table.row>

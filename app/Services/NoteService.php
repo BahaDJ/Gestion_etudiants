@@ -2,12 +2,16 @@
 
 namespace App\Services;
 
+use App\Enums\StatutFeuille;
+use App\Enums\StatutSaisie;
 use App\Enums\TypeNote;
 use App\Http\Requests\IndexNoteRequest;
 use App\Models\Etudiant;
+use App\Models\FeuilleNotes;
 use App\Models\Matiere;
 use App\Models\Note;
 use App\Models\ProgrammeMatiere;
+use App\Models\SaisieNote;
 use App\Support\Centiemes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -29,19 +33,26 @@ class NoteService
 
     private const PER_PAGE_DEFAUT = 15;
 
+    public function __construct(private readonly JournalAuditService $journal) {}
+
     /**
+     * Seule écriture d'une note de matière de programme : appelée par FeuilleNotesService::publier pendant la
+     * publication d'une feuille approuvée. La feuille est relue sous verrou et la note doit reproduire
+     * exactement une saisie « note » de cette feuille : aucun appel direct ne peut créer une note hors cycle.
+     *
      * @param  string|int|float  $valeur  note sur 20 (deux décimales au plus)
      *
      * @throws ValidationException
      */
-    public function enregistrer(Etudiant $etudiant, ProgrammeMatiere $programmeMatiere, string|int|float $valeur, TypeNote $type): Note
+    public function enregistrer(Etudiant $etudiant, ProgrammeMatiere $programmeMatiere, string|int|float $valeur, TypeNote $type, FeuilleNotes $feuille): Note
     {
         $centiemes = $this->centiemesValides($valeur);
 
-        return DB::transaction(function () use ($etudiant, $programmeMatiere, $centiemes, $type): Note {
+        return DB::transaction(function () use ($etudiant, $programmeMatiere, $centiemes, $type, $feuille): Note {
             $this->verifierContexte($etudiant, $programmeMatiere);
+            $this->verifierPublication($feuille, $etudiant, $programmeMatiere, $type, $centiemes);
 
-            return Note::query()->create([
+            $note = new Note([
                 'etudiant_id' => $etudiant->getKey(),
                 'matiere_id' => $programmeMatiere->matiere_id,
                 'programme_matiere_id' => $programmeMatiere->getKey(),
@@ -49,7 +60,49 @@ class NoteService
                 'valeur' => Centiemes::formater($centiemes, 2),
                 'type' => $type,
             ]);
+            // Rattachement à la feuille : jamais assignable en masse.
+            $note->feuille_notes_id = $feuille->getKey();
+            $note->save();
+
+            return $note;
         });
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function verifierPublication(FeuilleNotes $feuille, Etudiant $etudiant, ProgrammeMatiere $programmeMatiere, TypeNote $type, int $centiemes): void
+    {
+        $courante = FeuilleNotes::query()->whereKey($feuille->getKey())->lockForUpdate()->first();
+
+        if ($courante === null || $courante->statut !== StatutFeuille::Approuvee
+            || $courante->programme_matiere_id !== $programmeMatiere->getKey() || $courante->type !== $type) {
+            throw ValidationException::withMessages(['statut' => ['Une note de matière de programme n\'est enregistrée qu\'à la publication d\'une feuille de notes approuvée.']]);
+        }
+
+        $saisie = SaisieNote::query()->where('feuille_notes_id', $courante->id)->where('etudiant_id', $etudiant->getKey())
+            ->where('statut', StatutSaisie::Note->value)->first();
+
+        if ($saisie === null || Centiemes::depuis((string) $saisie->valeur) !== $centiemes) {
+            throw ValidationException::withMessages(['valeur' => ['Cette note ne correspond à aucune saisie approuvée de la feuille.']]);
+        }
+    }
+
+    /**
+     * Une note rattachée à une matière de programme ne se modifie ni ne se supprime par la gestion directe :
+     * publiée, elle ne change que par une demande de correction (CorrectionNoteService).
+     *
+     * @throws ValidationException
+     */
+    private function verifierModifiable(Note $note): void
+    {
+        if ($note->feuille_notes_id !== null) {
+            throw ValidationException::withMessages(['valeur' => ['Cette note est publiée : elle ne peut être changée que par une demande de correction.']]);
+        }
+
+        if ($note->programme_matiere_id !== null) {
+            throw ValidationException::withMessages(['valeur' => ['Cette note est rattachée à une matière de programme : elle ne se modifie que par le cycle des feuilles de notes.']]);
+        }
     }
 
     /**
@@ -79,6 +132,7 @@ class NoteService
      * à IndexNoteRequest::TRIS_AUTORISES.
      *
      * @param  array<string, mixed>  $filtres
+     * @return LengthAwarePaginator<int, Note>
      */
     public function paginer(array $filtres): LengthAwarePaginator
     {
@@ -116,9 +170,14 @@ class NoteService
         $type = TypeNote::fromInput($donnees['type'] ?? null)
             ?? throw ValidationException::withMessages(['type' => ['Le type de note doit être DS, EXAMEN ou TP.']]);
 
-        $note = filled($donnees['programme_matiere_id'] ?? null)
-            ? $this->enregistrer($etudiant, ProgrammeMatiere::query()->findOrFail((int) $donnees['programme_matiere_id']), $donnees['valeur'], $type)
-            : $this->enregistrerHistorique($etudiant, Matiere::query()->findOrFail((int) ($donnees['matiere_id'] ?? 0)), $donnees['valeur'], $type);
+        // Chemin programme : uniquement par une feuille de notes (saisie, revue, approbation, publication).
+        if (filled($donnees['programme_matiere_id'] ?? null)) {
+            throw ValidationException::withMessages(['programme_matiere_id' => [
+                'Les notes d\'une matière de programme se saisissent dans une feuille de notes, puis sont publiées après approbation.',
+            ]]);
+        }
+
+        $note = $this->enregistrerHistorique($etudiant, Matiere::query()->findOrFail((int) ($donnees['matiere_id'] ?? 0)), $donnees['valeur'], $type);
 
         return $note->load(['etudiant', 'matiere']);
     }
@@ -139,7 +198,7 @@ class NoteService
                 ]]);
             }
 
-            return Note::query()->create([
+            $note = Note::query()->create([
                 'etudiant_id' => $etudiant->getKey(),
                 'matiere_id' => $matiere->getKey(),
                 'programme_matiere_id' => null,
@@ -147,6 +206,9 @@ class NoteService
                 'valeur' => Centiemes::formater($centiemes, 2),
                 'type' => $type,
             ]);
+            $this->journal->enregistrer('note.creee', $note, ['etudiant_id' => $note->etudiant_id, 'matiere_id' => $note->matiere_id, 'valeur' => $note->valeur, 'type' => $type->value]);
+
+            return $note;
         });
     }
 
@@ -158,6 +220,7 @@ class NoteService
      */
     public function modifier(Note $note, array $donnees): Note
     {
+        $this->verifierModifiable($note);
         $changements = [];
 
         if (array_key_exists('valeur', $donnees)) {
@@ -169,14 +232,23 @@ class NoteService
                 ?? throw ValidationException::withMessages(['type' => ['Le type de note doit être DS, EXAMEN ou TP.']]);
         }
 
-        $note->update($changements);
+        DB::transaction(function () use ($note, $changements): void {
+            $avant = ['valeur' => $note->valeur, 'type' => $note->type->value];
+            $note->update($changements);
+            $this->journal->enregistrer('note.modifiee', $note, ['avant' => $avant, 'apres' => ['valeur' => $note->valeur, 'type' => $note->type->value]]);
+        });
 
         return $note->refresh()->load(['etudiant', 'matiere']);
     }
 
     public function supprimer(Note $note): void
     {
-        $note->delete();
+        $this->verifierModifiable($note);
+
+        DB::transaction(function () use ($note): void {
+            $this->journal->enregistrer('note.supprimee', $note, ['etudiant_id' => $note->etudiant_id, 'matiere_id' => $note->matiere_id, 'valeur' => $note->valeur, 'type' => $note->type->value]);
+            $note->delete();
+        });
     }
 
     private function centiemesValides(mixed $valeur): int

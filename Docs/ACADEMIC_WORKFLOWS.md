@@ -38,7 +38,7 @@ The editor (`/programmes/{id}/edition`) changes a programme's identity (level, s
 | Correction workflow | `a_corriger` → edit in the editor → submit again (`en_revue`) from the programme page. |
 | Creation | "Nouveau brouillon" on the programme list (`ProgrammeService::creer`): level required, specialty and year optional until approval. |
 
-Not editable in the editor: evaluation rules (weights), `statut_donnees` / anomalies of imported data and the imported-value snapshot (handled by the D12 correction workflow below), source codes. The editor can still change a value directly in a draft; the original imported value stays in `valeurs_importees`, and an open correction on that field then ends in conflict instead of overwriting the new value.
+Not editable in the editor: evaluation rules (weights: "Pondérations" panel of the programme page, through `RegleEvaluationService::definir`, journaled), `statut_donnees` / anomalies of imported data and the imported-value snapshot (handled by the D12 correction workflow below), source codes. The editor can still change a value directly in a draft; the original imported value stays in `valeurs_importees`, and an open correction on that field then ends in conflict instead of overwriting the new value.
 
 Audit (target = the programme, shown in the lifecycle panel): `programme.cree`, `programme.modifie` (field names), `programme.unite_ajoutee`, `programme.unite_modifiee`, `programme.unite_supprimee`, `programme.ecue_ajoutee`, `programme.ecue_modifiee`, `programme.ecue_retiree` (with the number of rules removed). Status changes remain `programme.statut`.
 
@@ -164,9 +164,11 @@ Assignments are created and replaced only from the programme page (`programmes.a
 
 ## Teacher account (D09) — `CompteEnseignantService`
 
+Since 2026-12-09, creating a teacher record provisions its account automatically (`ProvisionnementCompteService`; see `ACCOUNTS_AND_ONBOARDING.md`). Explicit linking below remains the only way to attach an **existing** account (never by e-mail).
+
 `lier` requires a user with the `enseignant` role and enforces one profile per account. `delier` removes the link and keeps the profile, its assignments and the account. Both need `structure.gerer`. From the teacher page, the list of eligible accounts (active, role `enseignant`, no profile yet) also needs `utilisateurs.voir`, and each action goes through a confirmation dialog.
 
 Interfaces:
 - API: `PUT|DELETE /api/enseignants/{id}/compte`.
 - UI: the teacher page and the user page.
-- Teacher area: `GET /api/mes-affectations`. The teacher is always derived from the logged-in account.
+- Teacher area: page `/mes-affectations` and `GET /api/mes-affectations`. The teacher is always derived from the logged-in account; no student data is shown.

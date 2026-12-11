@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Enums\UserRole;
+use Carbon\CarbonImmutable;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -23,10 +24,12 @@ use Illuminate\Support\Str;
  * @property int $id
  * @property string $name
  * @property string $email
- * @property Carbon|null $email_verified_at
+ * @property CarbonImmutable|null $email_verified_at
  * @property string $password
  * @property UserRole $role Colonne historique gelée, plus lue par l'application (voir user_roles).
  * @property bool $actif
+ * @property CarbonImmutable|null $active_le Activation (mot de passe défini par son titulaire) ; null : jamais constatée.
+ * @property CarbonImmutable|null $derniere_connexion_le
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -34,6 +37,7 @@ use Illuminate\Support\Str;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, RoleUtilisateur> $attributionsRoles
+ * @property-read InvitationCompte|null $derniereInvitation
  */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
@@ -65,7 +69,53 @@ class User extends Authenticatable implements MustVerifyEmail
             'password' => 'hashed',
             'role' => UserRole::class,
             'actif' => 'boolean',
+            'active_le' => 'immutable_datetime',
+            'derniere_connexion_le' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * @return HasMany<InvitationCompte, $this>
+     */
+    public function invitations(): HasMany
+    {
+        return $this->hasMany(InvitationCompte::class);
+    }
+
+    /**
+     * @return HasOne<InvitationCompte, $this>
+     */
+    public function derniereInvitation(): HasOne
+    {
+        return $this->hasOne(InvitationCompte::class)->latestOfMany();
+    }
+
+    /**
+     * État d'accès affiché : desactive | active | invitation (en_attente, echec_envoi, expiree, revoquee) | non_suivi
+     * (compte antérieur aux invitations, jamais connecté depuis : activation inconnue).
+     */
+    public function etatAcces(): string
+    {
+        return match (true) {
+            ! $this->actif => 'desactive',
+            $this->active_le !== null => 'active',
+            $this->derniereInvitation !== null => $this->derniereInvitation->statut(),
+            default => 'non_suivi',
+        };
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    public static function libelleEtatAcces(string $etat): array
+    {
+        return match ($etat) {
+            'desactive' => ['Désactivé', 'zinc'],
+            'active' => ['Activé', 'green'],
+            'non_suivi' => ['Activation non suivie', 'zinc'],
+            InvitationCompte::ACCEPTEE => ['Activé', 'green'],
+            default => InvitationCompte::libelle($etat),
+        };
     }
 
     /**
@@ -136,6 +186,33 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Périmètre enseignant : fiche liée active ET affectation en cours aujourd'hui sur cette matière de programme
+     * (même règle que AffectationEnseignant::etat) ; avec $actuellement = false, toute affectation passée ou
+     * présente (consultation de l'historique). Sans permission notes.saisir_siennes, toujours faux.
+     */
+    public function enseigne(int $programmeMatiereId, bool $actuellement = true): bool
+    {
+        if (! $this->aPermission(Permission::NotesSaisirSiennes)) {
+            return false;
+        }
+
+        $enseignant = $this->enseignant;
+
+        if ($enseignant === null || ! $enseignant->actif) {
+            return false;
+        }
+
+        $aujourdhui = today()->toDateString();
+
+        return AffectationEnseignant::query()
+            ->where('enseignant_id', $enseignant->id)
+            ->where('programme_matiere_id', $programmeMatiereId)
+            ->whereDate('date_debut', '<=', $aujourdhui)
+            ->when($actuellement, fn ($q) => $q->where(fn ($q) => $q->whereNull('date_fin')->orWhereDate('date_fin', '>=', $aujourdhui)))
+            ->exists();
+    }
+
+    /**
      * Fiche enseignant liée à ce compte (D09).
      *
      * @return HasOne<Enseignant, $this>
@@ -143,6 +220,16 @@ class User extends Authenticatable implements MustVerifyEmail
     public function enseignant(): HasOne
     {
         return $this->hasOne(Enseignant::class);
+    }
+
+    /**
+     * Fiche étudiant liée à ce compte (même règle que D09 : liaison explicite, jamais par e-mail).
+     *
+     * @return HasOne<Etudiant, $this>
+     */
+    public function etudiant(): HasOne
+    {
+        return $this->hasOne(Etudiant::class);
     }
 
     /**

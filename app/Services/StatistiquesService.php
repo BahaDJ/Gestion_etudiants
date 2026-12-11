@@ -2,13 +2,23 @@
 
 namespace App\Services;
 
+use App\Enums\StatutCapitalisation;
+use App\Enums\StatutChoixOption;
 use App\Enums\StatutProgramme;
+use App\Enums\StatutRegleAcademique;
+use App\Enums\StatutSessionControle;
 use App\Enums\TypeNote;
+use App\Models\ChoixOption;
 use App\Models\Classe;
+use App\Models\DecisionProgression;
 use App\Models\Etudiant;
 use App\Models\Matiere;
 use App\Models\Note;
 use App\Models\Programme;
+use App\Models\RegleAcademique;
+use App\Models\ResultatAcademique;
+use App\Models\SessionControle;
+use App\Models\UeCapitalisee;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -19,6 +29,23 @@ use Illuminate\Database\Eloquent\Collection;
 class StatistiquesService
 {
     private const NOMBRE_DE_CLASSES = 10;
+
+    /**
+     * Compteurs des circuits académiques en attente (règles, résultats, contrôle, capitalisations, options, progression).
+     *
+     * @return array{regles_soumises: int, resultats_a_recalculer: int, sessions_controle_ouvertes: int, capitalisations_proposees: int, choix_options_en_attente: int, decisions_progression: int}
+     */
+    public function fluxAcademiques(): array
+    {
+        return [
+            'regles_soumises' => RegleAcademique::query()->where('statut', StatutRegleAcademique::Soumise->value)->count(),
+            'resultats_a_recalculer' => ResultatAcademique::query()->where('actif', true)->where('a_recalculer', true)->count(),
+            'sessions_controle_ouvertes' => SessionControle::query()->whereIn('statut', [StatutSessionControle::Inscriptions->value, StatutSessionControle::Examens->value])->count(),
+            'capitalisations_proposees' => UeCapitalisee::query()->where('statut', StatutCapitalisation::Proposee->value)->count(),
+            'choix_options_en_attente' => ChoixOption::query()->where('statut', StatutChoixOption::Soumis->value)->count(),
+            'decisions_progression' => DecisionProgression::query()->where('actif', true)->count(),
+        ];
+    }
 
     /**
      * @return array<string, mixed>

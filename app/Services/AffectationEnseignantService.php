@@ -8,6 +8,7 @@ use App\Models\Enseignant;
 use App\Models\ProgrammeMatiere;
 use Carbon\CarbonInterface;
 use Carbon\Exceptions\InvalidFormatException;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -155,9 +156,9 @@ class AffectationEnseignantService
     }
 
     /**
-     * @param  callable(): AffectationEnseignant  $ecriture
+     * @param  Closure(): AffectationEnseignant  $ecriture
      */
-    private function ecrire(callable $ecriture): AffectationEnseignant
+    private function ecrire(Closure $ecriture): AffectationEnseignant
     {
         try {
             return DB::transaction($ecriture);
@@ -215,7 +216,7 @@ class AffectationEnseignantService
             return null;
         }
 
-        return $date !== false && $date->format('Y-m-d') === $valeur ? $date : null;
+        return $date?->format('Y-m-d') === $valeur ? $date : null;
     }
 
     /**

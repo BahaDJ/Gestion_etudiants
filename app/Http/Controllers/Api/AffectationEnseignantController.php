@@ -34,7 +34,7 @@ class AffectationEnseignantController extends Controller
 
         $affectation = $this->affectations->affecter(
             $programmeMatiere,
-            Enseignant::query()->findOrFail($donnees['enseignant_id']),
+            Enseignant::query()->findOrFail((int) $donnees['enseignant_id']),
             $donnees['date_debut'],
             $donnees['date_fin'] ?? null,
         );
@@ -48,7 +48,7 @@ class AffectationEnseignantController extends Controller
 
         $nouvelle = $this->affectations->remplacer(
             $affectation,
-            Enseignant::query()->findOrFail($donnees['enseignant_id']),
+            Enseignant::query()->findOrFail((int) $donnees['enseignant_id']),
             $donnees['date_effet'],
         );
 

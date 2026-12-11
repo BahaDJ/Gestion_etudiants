@@ -169,10 +169,6 @@ new class extends Component {
 <div>
     <flux:modal name="affectations-modal" class="w-full md:w-2xl">
         @if ($this->configuration)
-            @php
-                $aujourdhui = now()->toDateString();
-            @endphp
-
             <div class="space-y-6">
                 <div>
                     <flux:heading size="lg">Enseignants · {{ $this->configuration->matiere->intitule }}</flux:heading>
@@ -196,26 +192,16 @@ new class extends Component {
                                 </flux:table.columns>
                                 <flux:table.rows>
                                     @foreach ($this->historique as $affectation)
-                                        @php
-                                            $debut = $affectation->date_debut->toDateString();
-                                            $fin = $affectation->date_fin?->toDateString();
-                                            $enVigueur = $debut <= $aujourdhui && ($fin === null || $fin >= $aujourdhui);
-                                        @endphp
+                                        @php($etat = $affectation->etat())
                                         <flux:table.row :key="$affectation->id">
                                             <flux:table.cell variant="strong">{{ $affectation->enseignant->nom }} {{ $affectation->enseignant->prenom }}</flux:table.cell>
                                             <flux:table.cell class="tabular">{{ $affectation->date_debut->format('d/m/Y') }}</flux:table.cell>
                                             <flux:table.cell class="tabular">{{ $affectation->date_fin?->format('d/m/Y') ?? '—' }}</flux:table.cell>
                                             <flux:table.cell>
-                                                @if ($enVigueur)
-                                                    <flux:badge size="sm" color="green">En cours</flux:badge>
-                                                @elseif ($debut > $aujourdhui)
-                                                    <flux:badge size="sm" color="sky">À venir</flux:badge>
-                                                @else
-                                                    <flux:badge size="sm" color="zinc">Terminée</flux:badge>
-                                                @endif
+                                                <flux:badge size="sm" :color="$etat->couleur()">{{ $etat->libelle() }}</flux:badge>
                                             </flux:table.cell>
                                             <flux:table.cell align="end">
-                                                @if ($enVigueur)
+                                                @if ($etat === App\Enums\EtatAffectation::EnCours)
                                                     <flux:button size="sm" variant="ghost" icon="arrows-right-left" wire:click="preparerRemplacement({{ $affectation->id }})">Remplacer</flux:button>
                                                 @endif
                                             </flux:table.cell>

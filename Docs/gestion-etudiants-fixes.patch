@@ -1,0 +1,245 @@
+diff --git a/app/Services/AffectationEnseignantService.php b/app/Services/AffectationEnseignantService.php
+index b11c062b3beb0f9c40c6b91fbd88768d73525c2b..f9dcb929d0577c1c443e540aca116a5e76965c56 100644
+--- a/app/Services/AffectationEnseignantService.php
++++ b/app/Services/AffectationEnseignantService.php
+@@ -7,6 +7,7 @@
+ use App\Models\Enseignant;
+ use App\Models\ProgrammeMatiere;
+ use Carbon\CarbonInterface;
++use Carbon\Exceptions\InvalidFormatException;
+ use Illuminate\Database\Eloquent\Collection;
+ use Illuminate\Database\QueryException;
+ use Illuminate\Support\Carbon;
+@@ -193,11 +194,28 @@ private function date(CarbonInterface|string $valeur, string $champ): Carbon
+             return Carbon::instance($valeur)->startOfDay();
+         }
+ 
+-        if (! Carbon::hasFormat($valeur, 'Y-m-d')) {
+-            throw ValidationException::withMessages([$champ => ['La date doit être une date valide au format AAAA-MM-JJ.']]);
++        return $this->dateExacte($valeur)
++            ?? throw ValidationException::withMessages([$champ => ['La date doit être une date valide au format AAAA-MM-JJ.']]);
++    }
++
++    /**
++     * Date au format exact AAAA-MM-JJ, ou null. Carbon::hasFormat() ne contrôle que la forme (deux chiffres
++     * pour le mois et le jour) et createFromFormat() « déborde » silencieusement (30 février → 2 mars,
++     * mois 13 → janvier suivant) : on exige donc que la date relue soit strictement identique à la saisie.
++     */
++    private function dateExacte(string $valeur): ?Carbon
++    {
++        if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', $valeur) !== 1) {
++            return null;
++        }
++
++        try {
++            $date = Carbon::createFromFormat('!Y-m-d', $valeur);
++        } catch (InvalidFormatException) {
++            return null;
+         }
+ 
+-        return Carbon::createFromFormat('!Y-m-d', $valeur);
++        return $date !== false && $date->format('Y-m-d') === $valeur ? $date : null;
+     }
+ 
+     /**
+diff --git a/resources/views/pages/etudiants/index.blade.php b/resources/views/pages/etudiants/index.blade.php
+index c1a0fb326fe1248d46769821c18419956f9ee2d4..bd526c5ce8a4739aed4c7c29d96ad9a8814175bd 100644
+--- a/resources/views/pages/etudiants/index.blade.php
++++ b/resources/views/pages/etudiants/index.blade.php
+@@ -46,6 +46,12 @@
+ 
+     public ?int $suppressionId = null;
+ 
++    /** Autorisation au montage du composant : la page n'est jamais rendue sans le droit « viewAny ». */
++    public function mount(): void
++    {
++        Gate::authorize('viewAny', Etudiant::class);
++    }
++
+     public function updatedSearch(): void
+     {
+         $this->resetPage();
+diff --git a/resources/views/pages/matieres/index.blade.php b/resources/views/pages/matieres/index.blade.php
+index df096c1ed91299a12b9ab470f89119cec6c0e10f..837c17b842021227f665659d5050be8fae1cca97 100644
+--- a/resources/views/pages/matieres/index.blade.php
++++ b/resources/views/pages/matieres/index.blade.php
+@@ -44,6 +44,12 @@
+ 
+     public ?int $suppressionId = null;
+ 
++    /** Autorisation au montage du composant : la page n'est jamais rendue sans le droit « viewAny ». */
++    public function mount(): void
++    {
++        Gate::authorize('viewAny', Matiere::class);
++    }
++
+     public function updatedSearch(): void
+     {
+         $this->resetPage();
+diff --git a/resources/views/pages/notes/index.blade.php b/resources/views/pages/notes/index.blade.php
+index d996e05355da5c2f84ba3c5b1974ceb3e2ad3447..d0a893afbba566946c8f64d1ba2f5578c07f7089 100644
+--- a/resources/views/pages/notes/index.blade.php
++++ b/resources/views/pages/notes/index.blade.php
+@@ -35,6 +35,12 @@
+ 
+     public int $perPage = 15;
+ 
++    /** Autorisation au montage du composant : la page n'est jamais rendue sans le droit « viewAny ». */
++    public function mount(): void
++    {
++        Gate::authorize('viewAny', Note::class);
++    }
++
+     public function updatedFiltreEtudiant(): void
+     {
+         $this->resetPage();
+diff --git a/resources/views/pages/programmes/index.blade.php b/resources/views/pages/programmes/index.blade.php
+index f6028702aee7be1b399d85a63d8e6604baa6977c..f2b07a7e3c5e7f1732861c6ab2efdb9d67c97e74 100644
+--- a/resources/views/pages/programmes/index.blade.php
++++ b/resources/views/pages/programmes/index.blade.php
+@@ -23,6 +23,12 @@
+ 
+     public int $perPage = 15;
+ 
++    /** Autorisation au montage du composant : la page n'est jamais rendue sans le droit « viewAny ». */
++    public function mount(): void
++    {
++        Gate::authorize('viewAny', Programme::class);
++    }
++
+     public function updatedFiltreNiveau(): void
+     {
+         $this->resetPage();
+diff --git a/tests/Feature/Academique/AffectationEnseignantServiceTest.php b/tests/Feature/Academique/AffectationEnseignantServiceTest.php
+index ba3ff2b2989d2aa16a0dad40cb39828728211e43..32032b550b06d4b759c3ff13da4c304010ef2ebb 100644
+--- a/tests/Feature/Academique/AffectationEnseignantServiceTest.php
++++ b/tests/Feature/Academique/AffectationEnseignantServiceTest.php
+@@ -50,6 +50,24 @@ function serviceAffectationsAcad(): AffectationEnseignantService
+     }
+ });
+ 
++it('accepts a real leap day and rejects a non-existent one', function (): void {
++    $configuration = ProgrammeMatiere::factory()->create();
++    $enseignant = Enseignant::factory()->create();
++
++    // 2104 est bissextile ; 2100 ne l'est pas.
++    expect(serviceAffectationsAcad()->affecter($configuration, $enseignant, '2104-02-29')->date_debut->toDateString())->toBe('2104-02-29');
++    expect(fn () => serviceAffectationsAcad()->affecter(ProgrammeMatiere::factory()->create(), $enseignant, '2100-02-29'))->toThrow(ValidationException::class);
++});
++
++it('rejects dates with extra characters or single-digit parts', function (): void {
++    $configuration = ProgrammeMatiere::factory()->create();
++    $enseignant = Enseignant::factory()->create();
++
++    foreach (['2100-9-1', '2100-09-01 ', '2100-09-01T00:00:00', '2100-09-011', ''] as $date) {
++        expect(fn () => serviceAffectationsAcad()->affecter($configuration, $enseignant, $date))->toThrow(ValidationException::class);
++    }
++});
++
+ it('rejects an inactive teacher', function (): void {
+     $configuration = ProgrammeMatiere::factory()->create();
+ 
+diff --git a/tests/Feature/Academique/ProgrammeApiTest.php b/tests/Feature/Academique/ProgrammeApiTest.php
+index a60687955745e170d8632f88cd05e6f62a1598a9..f1652d072d87b973a96b03e4207b19d978a6e0ce 100644
+--- a/tests/Feature/Academique/ProgrammeApiTest.php
++++ b/tests/Feature/Academique/ProgrammeApiTest.php
+@@ -45,7 +45,8 @@
+         ->assertJsonStructure(['data' => ['unites' => [['code', 'intitule', 'semestre', 'credits', 'coefficient', 'optionnelle', 'statut_donnees', 'anomalies', 'source_document', 'matieres' => [['id', 'ordre', 'matiere' => ['id', 'intitule'], 'code_ecue', 'heures_cours', 'coefficient', 'evaluation_statut', 'regles_evaluation', 'anomalies']]]]]]);
+ 
+     $uef530 = collect($reponse->json('data.unites'))->firstWhere('code', 'UEF530');
+-    expect($uef530['coefficient'])->toBe(1.0)->and($uef530['statut_donnees'])->toBe('a_confirmer');
++    // JSON n'a pas de type « décimal » : 1 et 1.0 sont le même nombre (PHP n'écrit pas « .0 » par défaut).
++    expect($uef530['coefficient'])->toEqual(1.0)->and($uef530['statut_donnees'])->toBe('a_confirmer');
+ 
+     $ueo510 = collect($reponse->json('data.unites'))->firstWhere('code', 'UEO510');
+     expect($ueo510['coefficient'])->toBeNull();
+@@ -64,13 +65,16 @@
+     $configuration = ProgrammeMatiere::factory()->create();
+     app(RegleEvaluationService::class)->definir($configuration, ['CONTROLE_CONTINU' => 30, 'EXAMEN_FINAL' => 70]);
+ 
+-    $this->getJson(route('api.programmes.show', $configuration->unite->programme_id))
++    $reponse = $this->getJson(route('api.programmes.show', $configuration->unite->programme_id))
+         ->assertOk()
+         ->assertJsonPath('data.unites.0.matieres.0.evaluation_statut', 'verifie')
+-        ->assertJsonPath('data.unites.0.matieres.0.regles_evaluation', [
+-            ['composante' => 'CONTROLE_CONTINU', 'poids' => 30.0],
+-            ['composante' => 'EXAMEN_FINAL', 'poids' => 70.0],
+-        ]);
++        ->assertJsonCount(2, 'data.unites.0.matieres.0.regles_evaluation')
++        ->assertJsonPath('data.unites.0.matieres.0.regles_evaluation.0.composante', 'CONTROLE_CONTINU')
++        ->assertJsonPath('data.unites.0.matieres.0.regles_evaluation.1.composante', 'EXAMEN_FINAL');
++
++    // Poids comparés numériquement : 30 et 30.0 sont le même nombre JSON.
++    expect($reponse->json('data.unites.0.matieres.0.regles_evaluation.0.poids'))->toEqual(30.0)
++        ->and($reponse->json('data.unites.0.matieres.0.regles_evaluation.1.poids'))->toEqual(70.0);
+ });
+ 
+ it('returns 404 for an unknown program', function (): void {
+diff --git a/tests/Feature/Note/ResultatEtudiantApiTest.php b/tests/Feature/Note/ResultatEtudiantApiTest.php
+index 2dae383c7093d87c3d975a7caddd68719fedaf9a..ea906acae3455f4a534dc4e7a4214dbf372f157c 100644
+--- a/tests/Feature/Note/ResultatEtudiantApiTest.php
++++ b/tests/Feature/Note/ResultatEtudiantApiTest.php
+@@ -45,7 +45,7 @@ function noteResultat(Etudiant $etudiant, Matiere $matiere, float|int $valeur, T
+     $reponse = $this->getJson(route('api.etudiants.moyenne', $etudiant))->assertOk();
+ 
+     expect($reponse->json('data.matieres.0.moyenne'))->toBe(11.5)
+-        ->and($reponse->json('data.matieres.0.coefficient'))->toBe(2.0)
++        ->and($reponse->json('data.matieres.0.coefficient'))->toEqual(2.0)
+         ->and($reponse->json('data.matieres.0.pris_en_compte'))->toBeTrue()
+         ->and($reponse->json('data.matieres.0.notes'))->toHaveCount(2);
+ });
+@@ -85,7 +85,7 @@ function noteResultat(Etudiant $etudiant, Matiere $matiere, float|int $valeur, T
+ 
+     $reponse = $this->getJson(route('api.etudiants.moyenne', $etudiant))->assertOk();
+ 
+-    expect($reponse->json('data.moyenne_generale'))->toBe(12.0)
++    expect($reponse->json('data.moyenne_generale'))->toEqual(12.0)
+         ->and($reponse->json('data.avertissements'))->toHaveCount(1)
+         ->and(collect($reponse->json('data.matieres'))->where('pris_en_compte', false))->toHaveCount(1);
+ });
+diff --git a/tests/Feature/Ui/EtudiantsPageTest.php b/tests/Feature/Ui/EtudiantsPageTest.php
+index f39bc4fd983a22cf0b23802e4af258755083f80e..de0448da62451d918c052d2cd9147ee53b29348d 100644
+--- a/tests/Feature/Ui/EtudiantsPageTest.php
++++ b/tests/Feature/Ui/EtudiantsPageTest.php
+@@ -4,7 +4,6 @@
+ use App\Models\Etudiant;
+ use App\Models\Note;
+ use App\Models\User;
+-use Illuminate\Auth\Access\AuthorizationException;
+ use Livewire\Livewire;
+ 
+ beforeEach(function (): void {
+@@ -99,5 +98,5 @@
+ it('forbids non-administrators from using the component', function (): void {
+     $this->actingAs(User::factory()->enseignant()->create());
+ 
+-    expect(fn () => Livewire::test('pages::etudiants.index'))->toThrow(AuthorizationException::class);
++    Livewire::test('pages::etudiants.index')->assertForbidden();
+ });
+diff --git a/tests/Feature/Ui/NavigationTest.php b/tests/Feature/Ui/NavigationTest.php
+index 22c6fc84780369e5098f29981548f6534b5c3850..f95e27e5481de05d7f7c2e4c4120e28823ab3333 100644
+--- a/tests/Feature/Ui/NavigationTest.php
++++ b/tests/Feature/Ui/NavigationTest.php
+@@ -4,6 +4,7 @@
+ use App\Models\Matiere;
+ use App\Models\Programme;
+ use App\Models\User;
++use Livewire\Livewire;
+ 
+ dataset('pages_admin', [
+     'étudiants' => ['etudiants.index'],
+@@ -63,3 +64,14 @@
+         ->assertSee('Accès restreint')
+         ->assertDontSee('Notes par type');
+ });
++
++it('forbids non-administrators from the management components themselves', function (string $composant, string $etat): void {
++    $this->actingAs(User::factory()->{$etat}()->create());
++
++    Livewire::test($composant)->assertForbidden();
++})->with([
++    'étudiants' => ['pages::etudiants.index'],
++    'matières' => ['pages::matieres.index'],
++    'notes' => ['pages::notes.index'],
++    'programmes' => ['pages::programmes.index'],
++])->with(['enseignant', 'etudiant']);

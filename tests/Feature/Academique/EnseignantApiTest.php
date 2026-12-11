@@ -11,7 +11,9 @@ function gestionnaireEnseignants(): User
     return User::factory()->avecRoles(Role::AdminAcademique)->create();
 }
 
-it('creates a teacher profile without creating any account, and journals it', function (): void {
+// Comportement changé volontairement (provisionnement automatique) : la fiche est créée avec UN compte enseignant
+// lié, en attente d'activation, et les deux opérations sont journalisées.
+it('creates a teacher profile with a linked teacher account pending activation, and journals it', function (): void {
     $this->actingAs(gestionnaireEnseignants());
     $comptes = User::query()->count();
 
@@ -19,14 +21,17 @@ it('creates a teacher profile without creating any account, and journals it', fu
         ->assertCreated()
         ->assertJsonPath('data.nom', 'Ben Salah')
         ->assertJsonPath('data.email', 'amel.bensalah@univ.tn')
-        ->assertJsonPath('data.compte_lie', false)
+        ->assertJsonPath('data.compte_lie', true)
         ->assertJsonPath('data.actif', true)
         ->assertJsonPath('data.affectations_en_cours', 0);
 
-    $enseignant = Enseignant::query()->where('email', 'amel.bensalah@univ.tn')->firstOrFail();
-    expect(User::query()->count())->toBe($comptes)
-        ->and($enseignant->user_id)->toBeNull()
-        ->and(JournalAudit::query()->where('action', 'enseignant.cree')->where('cible_id', $enseignant->id)->exists())->toBeTrue();
+    $enseignant = Enseignant::query()->with('user')->where('email', 'amel.bensalah@univ.tn')->firstOrFail();
+    expect(User::query()->count())->toBe($comptes + 1)
+        ->and($enseignant->user->email)->toBe('amel.bensalah@univ.tn')
+        ->and($enseignant->user->roles())->toBe([Role::Enseignant])
+        ->and($enseignant->user->active_le)->toBeNull()
+        ->and(JournalAudit::query()->where('action', 'enseignant.cree')->where('cible_id', $enseignant->id)->exists())->toBeTrue()
+        ->and(JournalAudit::query()->where('action', 'compte.provisionne')->where('cible_id', $enseignant->id)->exists())->toBeTrue();
 });
 
 it('validates teacher input, duplicate e-mails and protected fields', function (): void {

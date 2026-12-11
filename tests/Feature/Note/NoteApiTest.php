@@ -29,7 +29,7 @@ function contexteNoteApi(): array
 
 // ---------------------------------------------------------------- Création (chemin programme)
 
-it('creates a grade on a program subject and returns 201', function (): void {
+it('refuses to create a program-subject grade directly: only a published grade sheet creates it', function (): void {
     [$configuration, $etudiant] = contexteNoteApi();
 
     $this->postJson(route('api.notes.store'), [
@@ -38,33 +38,31 @@ it('creates a grade on a program subject and returns 201', function (): void {
         'type' => 'DS',
         'valeur' => 14.5,
     ])
-        ->assertCreated()
-        ->assertJsonPath('data.valeur', 14.5)
-        ->assertJsonPath('data.type', 'DS')
-        ->assertJsonPath('data.programme_matiere_id', $configuration->id)
-        ->assertJsonPath('data.matiere_id', $configuration->matiere_id)
-        ->assertJsonStructure(['data' => ['id', 'etudiant_id', 'etudiant' => ['id', 'nom', 'prenom'], 'matiere_id', 'matiere' => ['id', 'intitule'], 'programme_matiere_id', 'valeur', 'type', 'created_at', 'updated_at']]);
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['programme_matiere_id' => 'feuille de notes']);
 
-    expect(Note::query()->count())->toBe(1);
+    expect(Note::query()->count())->toBe(0);
 });
 
 it('accepts the type in any case and a decimal string value', function (): void {
-    [$configuration, $etudiant] = contexteNoteApi();
+    $etudiant = Etudiant::factory()->create();
+    $matiere = Matiere::factory()->create();
 
     $this->postJson(route('api.notes.store'), [
         'etudiant_id' => $etudiant->id,
-        'programme_matiere_id' => $configuration->id,
+        'matiere_id' => $matiere->id,
         'type' => ' examen ',
         'valeur' => '12.25',
-    ])->assertCreated()->assertJsonPath('data.type', 'EXAMEN')->assertJsonPath('data.valeur', 12.25);
+    ])
+        ->assertCreated()->assertJsonPath('data.type', 'EXAMEN')->assertJsonPath('data.valeur', 12.25)
+        ->assertJsonPath('data.matiere_id', $matiere->id)
+        ->assertJsonStructure(['data' => ['id', 'etudiant_id', 'etudiant' => ['id', 'nom', 'prenom'], 'matiere_id', 'matiere' => ['id', 'intitule'], 'programme_matiere_id', 'valeur', 'type', 'created_at', 'updated_at']]);
 });
 
 it('accepts the boundary values 0 and 20', function (float|int $valeur): void {
-    [$configuration, $etudiant] = contexteNoteApi();
-
     $this->postJson(route('api.notes.store'), [
-        'etudiant_id' => $etudiant->id,
-        'programme_matiere_id' => $configuration->id,
+        'etudiant_id' => Etudiant::factory()->create()->id,
+        'matiere_id' => Matiere::factory()->create()->id,
         'type' => 'TP',
         'valeur' => $valeur,
     ])->assertCreated();

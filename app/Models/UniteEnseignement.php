@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
@@ -70,5 +71,15 @@ class UniteEnseignement extends Model
     public function matieres(): HasMany
     {
         return $this->hasMany(ProgrammeMatiere::class, 'unite_enseignement_id')->orderBy('ordre');
+    }
+
+    /**
+     * Groupe d'options (au plus un, index unique) d'une UE optionnelle.
+     *
+     * @return BelongsToMany<GroupeOption, $this>
+     */
+    public function groupesOptions(): BelongsToMany
+    {
+        return $this->belongsToMany(GroupeOption::class, 'groupe_option_unites');
     }
 }

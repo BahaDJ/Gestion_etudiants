@@ -71,6 +71,11 @@ new #[Title('Profile settings')] class extends Component {
     #[Computed]
     public function showDeleteUser(): bool
     {
+        // Un compte rattaché à une fiche académique ne se supprime pas lui-même (refus revérifié à l'action).
+        if (Auth::user()->etudiant()->exists() || Auth::user()->enseignant()->exists()) {
+            return false;
+        }
+
         return ! Auth::user() instanceof MustVerifyEmail
             || (Auth::user() instanceof MustVerifyEmail && Auth::user()->hasVerifiedEmail());
     }

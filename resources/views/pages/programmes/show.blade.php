@@ -75,6 +75,18 @@ new #[Title('Détail du programme')] class extends Component {
             @can('viewAny', App\Models\CorrectionDonnees::class)
                 <flux:button icon="clipboard-document-check" :href="route('corrections.index', ['programme' => $programme->id])" wire:navigate>Anomalies et corrections</flux:button>
             @endcan
+            @can('voirProgramme', [App\Models\ResultatAcademique::class, $programme])
+                <flux:button icon="calculator" :href="route('programmes.resultats', $programme)" wire:navigate>Résultats</flux:button>
+            @endcan
+            @can('voirProgramme', [App\Models\SessionControle::class, $programme])
+                <flux:button icon="arrow-path-rounded-square" :href="route('programmes.controle', $programme)" wire:navigate>Contrôle</flux:button>
+            @endcan
+            @can('voirProgramme', [App\Models\ChoixOption::class, $programme])
+                <flux:button icon="squares-plus" :href="route('programmes.options', $programme)" wire:navigate>Options</flux:button>
+            @endcan
+            @can('voirProgramme', [App\Models\DecisionProgression::class, $programme])
+                <flux:button icon="forward" :href="route('programmes.progression', $programme)" wire:navigate>Progression</flux:button>
+            @endcan
             @if ($programme->statut->editableEnBrouillon())
                 @can('modifier', $programme)
                     <flux:button variant="primary" icon="pencil-square" :href="route('programmes.edition', $programme)" wire:navigate>Éditer le brouillon</flux:button>
@@ -189,6 +201,11 @@ new #[Title('Détail du programme')] class extends Component {
                                                     @endif
                                                 </flux:table.cell>
                                                 <flux:table.cell align="end">
+                                                    @if ($programme->statut->structureModifiable())
+                                                        @can('modifier', $programme)
+                                                            <flux:button size="sm" variant="ghost" icon="scale" wire:click="$dispatch('ponderations-ouvrir', { programmeMatiereId: {{ $ecue->id }} })">Pondérations</flux:button>
+                                                        @endcan
+                                                    @endif
                                                     @can('viewAny', App\Models\AffectationEnseignant::class)
                                                         <flux:button size="sm" variant="ghost" icon="arrows-right-left" wire:click="$dispatch('affectations-ouvrir', { programmeMatiereId: {{ $ecue->id }} })">Enseignants</flux:button>
                                                     @endcan
@@ -213,5 +230,9 @@ new #[Title('Détail du programme')] class extends Component {
 
     @can('viewAny', App\Models\AffectationEnseignant::class)
         <livewire:pages::programmes.affectations />
+    @endcan
+
+    @can('modifier', $programme)
+        <livewire:pages::programmes.ponderations />
     @endcan
 </div>

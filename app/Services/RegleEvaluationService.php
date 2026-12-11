@@ -23,6 +23,8 @@ class RegleEvaluationService
     /** 100,00 exprimé en centièmes. */
     public const TOTAL_ATTENDU = 10000;
 
+    public function __construct(private readonly JournalAuditService $journal) {}
+
     /**
      * Remplace l'ensemble des pondérations de la matière (opération atomique).
      *
@@ -62,6 +64,14 @@ class RegleEvaluationService
             }
 
             $verrouillee->update(['evaluation_statut' => $statut]);
+
+            // D15 : l'approbation des pondérations est une action journalisée, visible dans le journal du programme.
+            $this->journal->enregistrer('programme.ponderations_definies', $programmeMatiere->unite->programme, [
+                'programme_matiere_id' => $verrouillee->getKey(),
+                'matiere' => $programmeMatiere->matiere->intitule,
+                'statut' => $statut->value,
+                'poids' => array_map(static fn (int $poids): string => Centiemes::formater($poids, 2), $centiemes),
+            ]);
 
             return $verrouillee->load('regles.composante');
         });

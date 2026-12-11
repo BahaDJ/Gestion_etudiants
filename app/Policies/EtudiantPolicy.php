@@ -36,4 +36,12 @@ class EtudiantPolicy
     {
         return $user->aPermission(Permission::EtudiantsGerer);
     }
+
+    /**
+     * Lier ou délier le compte de connexion de la fiche (choisir un compte exige aussi utilisateurs.voir).
+     */
+    public function gererCompte(User $user, Etudiant $etudiant): bool
+    {
+        return $user->aPermission(Permission::EtudiantsGerer);
+    }
 }

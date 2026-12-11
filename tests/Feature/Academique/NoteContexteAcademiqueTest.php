@@ -10,7 +10,6 @@ use App\Models\Programme;
 use App\Models\ProgrammeMatiere;
 use App\Models\UniteEnseignement;
 use App\Services\MoyenneService;
-use App\Services\NoteService;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -30,7 +29,7 @@ function contexteNoteAcad(): array
 it('records a grade linked to the exact subject configuration of the student program', function (): void {
     [, $configuration, $etudiant] = contexteNoteAcad();
 
-    $note = app(NoteService::class)->enregistrer($etudiant, $configuration, '12.5', TypeNote::DS);
+    $note = noteViaFeuille($etudiant, $configuration, '12.5', TypeNote::DS);
 
     expect($note->programme_matiere_id)->toBe($configuration->id)
         ->and($note->matiere_id)->toBe($configuration->matiere_id)
@@ -42,7 +41,7 @@ it('rejects a grade for a subject outside the student program', function (): voi
     [, , $etudiant] = contexteNoteAcad();
     $autre = ProgrammeMatiere::factory()->create();
 
-    expect(fn () => app(NoteService::class)->enregistrer($etudiant, $autre, 12, TypeNote::EXAMEN))->toThrow(ValidationException::class);
+    expect(fn () => noteViaFeuille($etudiant, $autre, 12, TypeNote::EXAMEN))->toThrow(ValidationException::class, 'ne fait pas partie du programme');
     expect(Note::query()->count())->toBe(0);
 });
 
@@ -50,7 +49,7 @@ it('rejects a grade when the class of the student has no program', function (): 
     [, $configuration] = contexteNoteAcad();
     $etudiant = Etudiant::factory()->create();
 
-    expect(fn () => app(NoteService::class)->enregistrer($etudiant, $configuration, 12, TypeNote::TP))->toThrow(ValidationException::class);
+    expect(fn () => noteViaFeuille($etudiant, $configuration, 12, TypeNote::TP))->toThrow(ValidationException::class, 'aucun programme');
 });
 
 it('rejects a grade in a draft or archived program', function (): void {
@@ -58,7 +57,7 @@ it('rejects a grade in a draft or archived program', function (): void {
         [$programme, $configuration, $etudiant] = contexteNoteAcad();
         $programme->forceFill(['statut' => $statut])->saveQuietly();
 
-        expect(fn () => app(NoteService::class)->enregistrer($etudiant, $configuration->fresh(), 12, TypeNote::DS))->toThrow(ValidationException::class);
+        expect(fn () => noteViaFeuille($etudiant, $configuration->fresh(), 12, TypeNote::DS))->toThrow(ValidationException::class, 'pas validé');
     }
 });
 
@@ -66,11 +65,11 @@ it('rejects grades outside 0..20 or with too many decimals', function (): void {
     [, $configuration, $etudiant] = contexteNoteAcad();
 
     foreach (['-0.01', '20.01', '21', 'abc', '10.555', ''] as $valeur) {
-        expect(fn () => app(NoteService::class)->enregistrer($etudiant, $configuration, $valeur, TypeNote::DS))->toThrow(ValidationException::class);
+        expect(fn () => noteViaFeuille($etudiant, $configuration, $valeur, TypeNote::DS))->toThrow(ValidationException::class, 'entre 0 et 20');
     }
 
     foreach (['0', '20', '20.00', '0.01'] as $valeur) {
-        app(NoteService::class)->enregistrer($etudiant, $configuration, $valeur, TypeNote::DS);
+        noteViaFeuille($etudiant, $configuration, $valeur, TypeNote::DS);
     }
 
     expect(Note::query()->count())->toBe(4);
@@ -78,7 +77,7 @@ it('rejects grades outside 0..20 or with too many decimals', function (): void {
 
 it('keeps the context of a grade when the student later changes class', function (): void {
     [$programme, $configuration, $etudiant] = contexteNoteAcad();
-    $note = app(NoteService::class)->enregistrer($etudiant, $configuration, 14, TypeNote::DS);
+    $note = noteViaFeuille($etudiant, $configuration, 14, TypeNote::DS);
 
     $etudiant->update(['classe_id' => Classe::factory()->create()->id]);
 

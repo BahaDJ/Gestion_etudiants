@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  * @property int $matiere_id
  * @property int|null $programme_matiere_id
  * @property int|null $inscription_id
+ * @property int|null $feuille_notes_id Feuille publiée d'origine (jamais assignable en masse).
  * @property numeric-string $valeur
  * @property TypeNote $type
  * @property Carbon|null $created_at

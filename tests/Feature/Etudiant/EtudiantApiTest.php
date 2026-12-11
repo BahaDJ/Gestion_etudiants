@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Role;
 use App\Models\Classe;
 use App\Models\Etudiant;
 use App\Models\Note;
@@ -155,14 +156,19 @@ it('creates a student', function (): void {
     $this->assertDatabaseHas('etudiants', ['email' => 'sami.benali@etudiant.exemple.tn', 'classe_id' => $donnees['classe_id']]);
 });
 
-it('normalises the e-mail to lower case and does not create any user account', function (): void {
+// Comportement changé volontairement (provisionnement automatique) : la création d'une fiche crée UN compte
+// étudiant lié, sans aucun autre rôle, à l'adresse normalisée.
+it('normalises the e-mail to lower case and provisions exactly one linked student account', function (): void {
     $utilisateurs = User::query()->count();
 
     $this->postJson(route('api.etudiants.store'), donneesEtudiantValides(['email' => '  Sami.BenAli@Etudiant.Exemple.TN ']))
         ->assertCreated()
         ->assertJsonPath('data.email', 'sami.benali@etudiant.exemple.tn');
 
-    expect(User::query()->count())->toBe($utilisateurs);
+    $compte = User::query()->where('email', 'sami.benali@etudiant.exemple.tn')->firstOrFail();
+    expect(User::query()->count())->toBe($utilisateurs + 1)
+        ->and($compte->roles())->toBe([Role::Etudiant])
+        ->and(Etudiant::query()->where('email', 'sami.benali@etudiant.exemple.tn')->value('user_id'))->toBe($compte->id);
 });
 
 it('rejects invalid student data', function (array $surcharge, string $champ): void {

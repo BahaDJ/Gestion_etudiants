@@ -145,6 +145,8 @@ new #[Title('Profil étudiant')] class extends Component {
 
     <livewire:pages::etudiants.inscriptions :etudiant="$etudiant" />
 
+    <livewire:pages::etudiants.compte :etudiant="$etudiant" />
+
     <section class="app-card mt-6">
         <div class="p-5 pb-3">
             <flux:heading>Moyennes par matière</flux:heading>
@@ -229,8 +231,12 @@ new #[Title('Profil étudiant')] class extends Component {
                                 <flux:table.cell class="hidden sm:table-cell">{{ $note->created_at?->format('d/m/Y') }}</flux:table.cell>
                                 <flux:table.cell align="end">
                                     <div class="flex justify-end gap-1">
-                                        <flux:button size="sm" variant="ghost" icon="pencil-square" aria-label="Modifier la note" wire:click="$dispatch('note-formulaire', { noteId: {{ $note->id }} })" />
-                                        <flux:button size="sm" variant="ghost" icon="trash" aria-label="Supprimer la note" wire:click="$dispatch('note-suppression', { noteId: {{ $note->id }} })" />
+                                        @can('update', $note)
+                                            <flux:button size="sm" variant="ghost" icon="pencil-square" aria-label="Modifier la note" wire:click="$dispatch('note-formulaire', { noteId: {{ $note->id }} })" />
+                                        @endcan
+                                        @can('delete', $note)
+                                            <flux:button size="sm" variant="ghost" icon="trash" aria-label="Supprimer la note" wire:click="$dispatch('note-suppression', { noteId: {{ $note->id }} })" />
+                                        @endcan
                                     </div>
                                 </flux:table.cell>
                             </flux:table.row>

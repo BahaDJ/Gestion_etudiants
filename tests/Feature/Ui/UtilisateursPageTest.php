@@ -4,6 +4,7 @@ use App\Enums\Role;
 use App\Models\Enseignant;
 use App\Models\Programme;
 use App\Models\User;
+use App\Notifications\InvitationCompteNotification;
 use App\Services\RoleService;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Notification;
@@ -25,7 +26,7 @@ it('lists accounts with all their roles and filters by role and status', functio
         ->set('filtreRole', '')->set('filtreStatut', 'inactif')->assertSee('Yann Inactif')->assertDontSee('Zoé Double');
 });
 
-it('creates an account with roles and sends a password link instead of a password', function (): void {
+it('creates an account with roles and sends an activation invitation (never a password, never a reset link)', function (): void {
     Notification::fake();
     $this->actingAs(superAdmin());
 
@@ -39,8 +40,10 @@ it('creates an account with roles and sends a password link instead of a passwor
 
     $user = User::query()->where('email', 'nouvelle@exemple.tn')->firstOrFail();
 
-    expect($user->roles())->toEqualCanonicalizing([Role::Scolarite, Role::Enseignant])->and($user->actif)->toBeTrue();
-    Notification::assertSentTo($user, ResetPassword::class);
+    expect($user->roles())->toEqualCanonicalizing([Role::Scolarite, Role::Enseignant])->and($user->actif)->toBeTrue()
+        ->and($user->active_le)->toBeNull();
+    Notification::assertSentTo($user, InvitationCompteNotification::class);
+    Notification::assertNotSentTo($user, ResetPassword::class);
 });
 
 it('refuses account creation and system roles to an academic administrator', function (): void {

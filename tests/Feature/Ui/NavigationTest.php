@@ -76,12 +76,21 @@ it('counts the items that need administrative action', function (): void {
     $this->get(route('dashboard'))->assertOk()->assertSee('À traiter')->assertSee('Matières sans coefficient');
 });
 
-it('shows a restricted-access notice instead of statistics to non-administrators', function (): void {
-    $this->actingAs(User::factory()->etudiant()->create());
+it('shows a restricted-access notice instead of statistics to an account without any role', function (): void {
+    $this->actingAs(User::factory()->create());
 
     $this->get(route('dashboard'))
         ->assertOk()
         ->assertSee('Accès restreint')
+        ->assertDontSee('Notes par type');
+});
+
+it('shows students their own space instead of statistics', function (): void {
+    $this->actingAs(User::factory()->etudiant()->create());
+
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee(route('mon-dossier'))
         ->assertDontSee('Notes par type');
 });
 

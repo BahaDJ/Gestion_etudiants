@@ -46,6 +46,15 @@ class UserPolicy
             && $this->peutToucher($acteur, $cible);
     }
 
+    /**
+     * Renvoyer ou révoquer l'invitation d'activation d'un autre compte (opération de sécurité : utilisateurs.gerer).
+     * Les gestionnaires de fiches renvoient celle du compte lié à LEUR fiche via EtudiantPolicy / EnseignantPolicy.
+     */
+    public function gererInvitation(User $acteur, User $cible): bool
+    {
+        return $acteur->id !== $cible->id && $this->update($acteur, $cible);
+    }
+
     /** Périmètre d'un coordinateur (programmes confiés). */
     public function gererCoordination(User $acteur, User $cible): bool
     {

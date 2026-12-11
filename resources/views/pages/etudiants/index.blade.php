@@ -166,15 +166,15 @@ new #[Title('Étudiants')] class extends Component {
         $service = app(EtudiantService::class);
 
         if ($etudiant === null) {
-            $service->creer($donnees);
-            $message = 'Étudiant créé.';
+            // Le compte de connexion est provisionné avec la fiche ; le bilan reflète l'envoi réel de l'invitation.
+            $bilan = app(App\Services\ProvisionnementCompteService::class)->bilanCreation($service->creer($donnees), 'Fiche étudiant');
         } else {
             $service->modifier($etudiant, $donnees);
-            $message = 'Étudiant modifié.';
+            $bilan = ['variant' => 'success', 'text' => 'Étudiant modifié.'];
         }
 
         Flux::modal('etudiant-form')->close();
-        Flux::toast(variant: 'success', text: $message);
+        Flux::toast(variant: $bilan['variant'], text: $bilan['text']);
     }
 
     public function demanderSuppression(int $id): void
@@ -313,7 +313,7 @@ new #[Title('Étudiants')] class extends Component {
         <form wire:submit="enregistrer" class="space-y-6">
             <div>
                 <flux:heading size="lg">{{ $editionId === null ? 'Nouvel étudiant' : 'Modifier l\'étudiant' }}</flux:heading>
-                <flux:subheading>Tous les champs sont obligatoires.</flux:subheading>
+                <flux:subheading>Tous les champs sont obligatoires.@if ($editionId === null) Le compte de connexion est créé avec la fiche : l'étudiant reçoit à cette adresse une invitation pour choisir son mot de passe.@endif</flux:subheading>
             </div>
 
             <div class="grid gap-4 sm:grid-cols-2">

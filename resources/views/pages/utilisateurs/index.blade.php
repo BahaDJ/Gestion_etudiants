@@ -26,6 +26,9 @@ new #[Title('Utilisateurs')] class extends Component {
     #[Url(as: 'statut')]
     public string $filtreStatut = '';
 
+    #[Url(as: 'acces')]
+    public string $filtreAcces = '';
+
     // Formulaire de création (noms identiques aux champs de StoreUtilisateurRequest).
     public string $name = '';
     public string $email = '';
@@ -53,9 +56,14 @@ new #[Title('Utilisateurs')] class extends Component {
         $this->resetPage();
     }
 
+    public function updatedFiltreAcces(): void
+    {
+        $this->resetPage();
+    }
+
     public function reinitialiserFiltres(): void
     {
-        $this->reset('search', 'filtreRole', 'filtreStatut');
+        $this->reset('search', 'filtreRole', 'filtreStatut', 'filtreAcces');
         $this->resetPage();
     }
 
@@ -68,6 +76,7 @@ new #[Title('Utilisateurs')] class extends Component {
             'search' => mb_substr($this->search, 0, 100),
             'role' => $this->filtreRole,
             'statut' => $this->filtreStatut,
+            'acces' => $this->filtreAcces,
             'per_page' => 15,
         ]);
     }
@@ -86,7 +95,7 @@ new #[Title('Utilisateurs')] class extends Component {
     #[Computed]
     public function aDesFiltres(): bool
     {
-        return $this->search !== '' || $this->filtreRole !== '' || $this->filtreStatut !== '';
+        return $this->search !== '' || $this->filtreRole !== '' || $this->filtreStatut !== '' || $this->filtreAcces !== '';
     }
 
     public function ouvrirCreation(): void
@@ -120,7 +129,10 @@ new #[Title('Utilisateurs')] class extends Component {
         $user = app(UtilisateurService::class)->creer(['name' => $donnees['name'], 'email' => $donnees['email']], $roles);
 
         Flux::modal('utilisateur-form')->close();
-        Flux::toast(variant: 'success', text: 'Compte créé. Un lien de définition du mot de passe a été envoyé.');
+        $user->load('derniereInvitation');
+        $user->derniereInvitation?->envoyee_le !== null
+            ? Flux::toast(variant: 'success', text: 'Compte créé. Une invitation d\'activation a été envoyée à '.$user->email.'.')
+            : Flux::toast(variant: 'danger', text: 'Compte créé, mais l\'invitation n\'a pas pu être envoyée : renvoyez-la depuis la fiche du compte.');
         $this->redirectRoute('utilisateurs.show', $user, navigate: true);
     }
 }; ?>
@@ -128,10 +140,11 @@ new #[Title('Utilisateurs')] class extends Component {
 <div>
     <x-ui.page-header
         title="Utilisateurs"
-        description="Comptes, rôles cumulables et statut. Un compte = une identité ; les rôles définissent ses responsabilités."
+        description="Comptes, rôles cumulables et statut. Les comptes des étudiants et enseignants sont créés avec leur fiche ; créez ici les comptes administratifs."
         :breadcrumbs="[['label' => 'Utilisateurs']]"
     >
         <x-slot:actions>
+            <flux:button icon="clipboard-document-check" :href="route('utilisateurs.regularisation')" wire:navigate>Régularisation</flux:button>
             @can('create', App\Models\User::class)
                 <flux:button variant="primary" icon="user-plus" wire:click="ouvrirCreation">Nouveau compte</flux:button>
             @endcan
@@ -139,7 +152,7 @@ new #[Title('Utilisateurs')] class extends Component {
     </x-ui.page-header>
 
     <div class="app-card">
-        <div class="grid gap-3 app-toolbar sm:grid-cols-2 lg:grid-cols-[1fr_16rem_12rem_auto]">
+        <div class="grid gap-3 app-toolbar sm:grid-cols-2 lg:grid-cols-[1fr_14rem_10rem_12rem_auto]">
             <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass" placeholder="Rechercher un nom ou un e-mail" clearable aria-label="Rechercher un compte" />
 
             <flux:select wire:model.live="filtreRole" aria-label="Filtrer par rôle">
@@ -155,12 +168,21 @@ new #[Title('Utilisateurs')] class extends Component {
                 <flux:select.option value="inactif">Désactivés</flux:select.option>
             </flux:select>
 
+            <flux:select wire:model.live="filtreAcces" aria-label="Filtrer par activation">
+                <flux:select.option value="">Toute activation</flux:select.option>
+                <flux:select.option value="active">Activés</flux:select.option>
+                <flux:select.option value="non_active">Jamais activés</flux:select.option>
+                <flux:select.option value="invitation_en_attente">Invitation en attente</flux:select.option>
+                <flux:select.option value="invitation_expiree">Invitation expirée</flux:select.option>
+                <flux:select.option value="echec_envoi">Envoi échoué</flux:select.option>
+            </flux:select>
+
             @if ($this->aDesFiltres)
                 <flux:button variant="ghost" icon="x-mark" wire:click="reinitialiserFiltres">Réinitialiser</flux:button>
             @endif
         </div>
 
-        <div wire:loading.class="opacity-60" wire:target="search,filtreRole,filtreStatut,gotoPage,nextPage,previousPage" class="transition-opacity">
+        <div wire:loading.class="opacity-60" wire:target="search,filtreRole,filtreStatut,filtreAcces,gotoPage,nextPage,previousPage" class="transition-opacity">
             @if ($this->utilisateurs->isEmpty())
                 <x-ui.empty-state icon="magnifying-glass" title="Aucun compte" description="Aucun compte ne correspond à votre recherche ou à vos filtres." />
             @else
@@ -169,8 +191,9 @@ new #[Title('Utilisateurs')] class extends Component {
                         <flux:table.columns>
                             <flux:table.column>Nom</flux:table.column>
                             <flux:table.column class="hidden md:table-cell">E-mail</flux:table.column>
+                            <flux:table.column class="hidden lg:table-cell">Identité académique</flux:table.column>
                             <flux:table.column>Rôles</flux:table.column>
-                            <flux:table.column>Statut</flux:table.column>
+                            <flux:table.column>Accès</flux:table.column>
                         </flux:table.columns>
 
                         <flux:table.rows>
@@ -180,6 +203,17 @@ new #[Title('Utilisateurs')] class extends Component {
                                         <flux:link :href="route('utilisateurs.show', $utilisateur)" wire:navigate>{{ $utilisateur->name }}</flux:link>
                                     </flux:table.cell>
                                     <flux:table.cell class="hidden md:table-cell">{{ $utilisateur->email }}</flux:table.cell>
+                                    <flux:table.cell class="hidden lg:table-cell text-sm">
+                                        @if ($utilisateur->etudiant)
+                                            Étudiant · {{ $utilisateur->etudiant->prenom }} {{ $utilisateur->etudiant->nom }}
+                                        @elseif ($utilisateur->enseignant)
+                                            Enseignant · {{ $utilisateur->enseignant->prenom }} {{ $utilisateur->enseignant->nom }}
+                                        @elseif ($utilisateur->aRole(Role::Etudiant, Role::Enseignant))
+                                            <flux:badge size="sm" color="amber">Fiche non liée</flux:badge>
+                                        @else
+                                            <span class="text-zinc-400">—</span>
+                                        @endif
+                                    </flux:table.cell>
                                     <flux:table.cell>
                                         <div class="flex flex-wrap gap-1">
                                             @forelse ($utilisateur->roles() as $role)
@@ -190,7 +224,7 @@ new #[Title('Utilisateurs')] class extends Component {
                                         </div>
                                     </flux:table.cell>
                                     <flux:table.cell>
-                                        <flux:badge size="sm" :color="$utilisateur->actif ? 'green' : 'zinc'">{{ $utilisateur->actif ? 'Actif' : 'Désactivé' }}</flux:badge>
+                                        <x-ui.etat-acces :user="$utilisateur" />
                                     </flux:table.cell>
                                 </flux:table.row>
                             @endforeach
@@ -207,7 +241,7 @@ new #[Title('Utilisateurs')] class extends Component {
         <form wire:submit="creer" class="space-y-6">
             <div>
                 <flux:heading size="lg">Nouveau compte</flux:heading>
-                <flux:subheading>Aucun mot de passe n'est saisi ici : le titulaire reçoit un lien pour définir le sien.</flux:subheading>
+                <flux:subheading>Aucun mot de passe n'est saisi ici : le titulaire reçoit une invitation pour définir le sien. Pour un étudiant ou un enseignant, créez plutôt sa fiche : son compte est créé et lié automatiquement.</flux:subheading>
             </div>
 
             <flux:input wire:model="name" label="Nom" required autocomplete="off" />

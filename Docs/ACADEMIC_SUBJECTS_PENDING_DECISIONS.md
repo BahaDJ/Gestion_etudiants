@@ -2,6 +2,8 @@
 
 > Ce document liste ce qui **ne peut pas être décidé par le code**. Chaque « recommandation » est un avis de l'auteur du développement, **pas un fait officiel**. Aucune fonctionnalité dépendant d'une décision ouverte n'a été implémentée de façon spéculative ; les autres parties du module ne sont pas bloquées.
 
+> **2026-12-06** — Le mécanisme de calcul (D02, D03, D04, D05, D07, D08, D11) est en place, **sans aucune valeur supposée** : chaque règle se décide dans une version de règles académiques approuvée. Voir `ACADEMIC_DECISION_REGISTER.md` (politiques retenues, classes de source, approbations requises).
+
 | ID | Sujet | Bloque |
 |---|---|---|
 | D01 | Année universitaire | Validation d'un programme importé, rattachement de classes, saisie de notes rattachées à un programme, duplication de programme vers une nouvelle année. |

@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
@@ -51,6 +52,13 @@ new class extends Component {
     public function journal(): Collection
     {
         return app(JournalAuditService::class)->pour($this->programme, 20);
+    }
+
+    // Une action d'un autre panneau (pondérations…) ajoute une entrée au journal.
+    #[On('programme-modifie')]
+    public function rafraichirJournal(): void
+    {
+        unset($this->journal);
     }
 
     /**
@@ -193,6 +201,7 @@ new class extends Component {
                                 'programme.unite_supprimee' => 'UE supprimée : '.($entree->details['code'] ?? ''),
                                 'programme.ecue_ajoutee' => 'matière ajoutée : '.($entree->details['matiere'] ?? '').' ('.($entree->details['unite'] ?? '').')',
                                 'programme.ecue_modifiee' => 'matière modifiée',
+                                'programme.ponderations_definies' => 'pondérations définies : '.($entree->details['matiere'] ?? '').' ('.collect($entree->details['poids'] ?? [])->map(fn ($p, $c) => $c.' '.$p)->implode(', ').')',
                                 'programme.ecue_retiree' => 'matière retirée : '.($entree->details['matiere'] ?? '').' ('.($entree->details['unite'] ?? '').')',
                                 'programme.correction_appliquee' => 'correction n° '.($entree->details['correction_id'] ?? '').' appliquée : '.($entree->details['cible'] ?? '').', '.($entree->details['champ'] ?? '').' '.($entree->details['avant'] ?? 'vide').' → '.($entree->details['apres'] ?? 'vide'),
                                 default => $entree->action,

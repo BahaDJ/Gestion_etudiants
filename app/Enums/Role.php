@@ -44,8 +44,8 @@ enum Role: string
             self::AdminAcademique => 'Structure académique, programmes, étudiants, inscriptions et notes. Attribue les rôles académiques.',
             self::Scolarite => 'Dossiers étudiants, inscriptions et consultation des notes.',
             self::Coordinateur => 'Uniquement les programmes qui lui sont confiés : consultation et soumission à la revue.',
-            self::Enseignant => 'Uniquement ses propres affectations, via sa fiche enseignant liée.',
-            self::Etudiant => 'Aucun accès à la gestion (rôle par défaut, moindre privilège).',
+            self::Enseignant => 'Uniquement ses propres affectations et la saisie des notes de ses matières en cours, via sa fiche enseignant liée.',
+            self::Etudiant => 'Uniquement son propre dossier, via sa fiche étudiant liée. Aucun accès à la gestion.',
         };
     }
 
@@ -62,18 +62,18 @@ enum Role: string
             self::AdminAcademique => [
                 Permission::UtilisateursVoir, Permission::RolesAttribuer,
                 Permission::EtudiantsVoir, Permission::EtudiantsGerer, Permission::InscriptionsGerer,
-                Permission::NotesVoir, Permission::NotesGerer,
+                Permission::NotesVoir, Permission::NotesGerer, Permission::NotesValider,
                 Permission::StructureVoir, Permission::StructureGerer,
                 Permission::ProgrammesVoir, Permission::ProgrammesGerer,
-                Permission::StatistiquesVoir,
+                Permission::StatistiquesVoir, Permission::ReglesAcademiquesGerer,
             ],
             self::Scolarite => [
                 Permission::EtudiantsVoir, Permission::EtudiantsGerer, Permission::InscriptionsGerer,
                 Permission::NotesVoir, Permission::StructureVoir, Permission::StatistiquesVoir,
             ],
             self::Coordinateur => [Permission::ProgrammesCoordonner],
-            self::Enseignant => [Permission::AffectationsVoirSiennes],
-            self::Etudiant => [],
+            self::Enseignant => [Permission::AffectationsVoirSiennes, Permission::NotesSaisirSiennes],
+            self::Etudiant => [Permission::DossierVoirSien],
         };
     }
 

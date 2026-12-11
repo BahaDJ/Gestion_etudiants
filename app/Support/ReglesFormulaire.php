@@ -4,6 +4,7 @@ namespace App\Support;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Arr;
+use LogicException;
 
 /**
  * Permet aux composants Livewire de réutiliser les règles et messages des Form Requests de l'API :
@@ -45,6 +46,11 @@ final class ReglesFormulaire
      */
     public static function regles(FormRequest $requete, array $champs): array
     {
+        // rules() n'est pas déclarée par FormRequest elle-même : chaque requête réutilisée ici doit la définir.
+        if (! method_exists($requete, 'rules')) {
+            throw new LogicException($requete::class.' ne définit pas de règles de validation.');
+        }
+
         return Arr::only($requete->rules(), $champs);
     }
 

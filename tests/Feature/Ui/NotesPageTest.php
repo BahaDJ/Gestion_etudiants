@@ -3,6 +3,7 @@
 use App\Enums\TypeNote;
 use App\Models\Classe;
 use App\Models\Etudiant;
+use App\Models\JournalAudit;
 use App\Models\Matiere;
 use App\Models\Note;
 use App\Models\Programme;
@@ -67,23 +68,40 @@ it('offers any student in the grade form through the search, beyond the first re
     expect($formulaire->instance()->etudiants->pluck('id'))->toContain($dernier->id);
 });
 
-it('records a grade on a program subject', function (): void {
+it('sends program-subject grades to the grade sheets and refuses a forged direct entry', function (): void {
     [$configuration, $etudiant] = contexteNotesUi();
 
     Livewire::test('pages::notes.form')
         ->call('ouvrir', null, $etudiant->id)
         ->assertSet('etudiant_id', (string) $etudiant->id)
+        ->assertSee('feuille de notes')
+        ->assertSee(route('feuilles.index'))
+        // Requête forgée : la propriété est renseignée sans le champ (absent de la page).
         ->set('programme_matiere_id', (string) $configuration->id)
         ->set('type', 'TP')->set('valeur', '15.5')
         ->call('enregistrer')
-        ->assertHasNoErrors()
-        ->assertDispatched('note-enregistree');
+        ->assertHasErrors('programme_matiere_id')
+        ->assertNotDispatched('note-enregistree');
 
-    $note = Note::query()->first();
-    expect((float) $note->valeur)->toBe(15.5)
-        ->and($note->type)->toBe(TypeNote::TP)
-        ->and($note->programme_matiere_id)->toBe($configuration->id)
-        ->and($note->matiere_id)->toBe($configuration->matiere_id);
+    expect(Note::query()->count())->toBe(0);
+});
+
+it('makes program-subject grades read-only in direct management and journals historical changes', function (): void {
+    [$configuration, $etudiant] = contexteNotesUi();
+    $programme = noteViaFeuille($etudiant, $configuration, 11);
+    $historique = Note::factory()->create(['valeur' => 8, 'type' => TypeNote::DS]);
+
+    Livewire::test('pages::notes.index')->assertSeeHtml('aria-label="Modifier la note"')->assertSee('Publiée');
+    Livewire::test('pages::notes.form')->call('ouvrir', $programme->id)->assertForbidden();
+    Livewire::test('pages::notes.form')->call('demanderSuppression', $programme->id)->assertForbidden();
+
+    Livewire::test('pages::notes.form')->call('ouvrir', $historique->id)->set('valeur', '9')->call('enregistrer')->assertHasNoErrors();
+    Livewire::test('pages::notes.form')->call('demanderSuppression', $historique->id)->call('supprimer');
+
+    expect($programme->fresh()->valeur)->toBe('11.00')
+        ->and(JournalAudit::query()->where('action', 'note.modifiee')->where('cible_id', $historique->id)->value('details'))
+        ->toEqual(['avant' => ['valeur' => '8.00', 'type' => 'DS'], 'apres' => ['valeur' => '9.00', 'type' => 'DS']])
+        ->and(JournalAudit::query()->where('action', 'note.supprimee')->where('cible_id', $historique->id)->exists())->toBeTrue();
 });
 
 it('records a historical grade for a class without program', function (): void {

@@ -18,6 +18,37 @@
                     </flux:sidebar.item>
                 </flux:sidebar.group>
 
+                @canany(['affectations.voir_siennes', 'dossier.voir_sien', 'notes.saisir_siennes'])
+                    <flux:sidebar.group heading="Mon espace" class="grid">
+                        @can('dossier.voir_sien')
+                            <flux:sidebar.item icon="identification" :href="route('mon-dossier')" :current="request()->routeIs('mon-dossier')" wire:navigate>
+                                Mon dossier
+                            </flux:sidebar.item>
+                            <flux:sidebar.item icon="clipboard-document-list" :href="route('mes-notes')" :current="request()->routeIs('mes-notes')" wire:navigate>
+                                Mes notes
+                            </flux:sidebar.item>
+                            <flux:sidebar.item icon="map" :href="route('mon-parcours')" :current="request()->routeIs('mon-parcours')" wire:navigate>
+                                Mon parcours
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('affectations.voir_siennes')
+                            <flux:sidebar.item icon="arrows-right-left" :href="route('mes-affectations')" :current="request()->routeIs('mes-affectations')" wire:navigate>
+                                Mes affectations
+                            </flux:sidebar.item>
+                        @endcan
+                        @if (auth()->user()->can('notes.saisir_siennes') && ! auth()->user()->canAny(['notes.voir', 'programmes.coordonner']))
+                            <flux:sidebar.item icon="pencil-square" :href="route('feuilles.index')" :current="request()->routeIs('feuilles.*')" wire:navigate>
+                                Saisie des notes
+                            </flux:sidebar.item>
+                        @endif
+                        @can('notes.saisir_siennes')
+                            <flux:sidebar.item icon="users" :href="route('mes-etudiants')" :current="request()->routeIs('mes-etudiants')" wire:navigate>
+                                Mes étudiants
+                            </flux:sidebar.item>
+                        @endcan
+                    </flux:sidebar.group>
+                @endcanany
+
                 {{-- Visibilité seulement : chaque page et chaque action revérifient leur Policy côté serveur. --}}
                 @php($u = auth()->user())
                 @if ($u->can('viewAny', App\Models\Etudiant::class) || $u->can('viewAny', App\Models\Matiere::class) || $u->can('viewAny', App\Models\Note::class))
@@ -47,9 +78,19 @@
                                 Programmes
                             </flux:sidebar.item>
                         @endcan
+                        @canany(['notes.voir', 'programmes.coordonner'])
+                            <flux:sidebar.item icon="clipboard-document-check" :href="route('feuilles.index')" :current="request()->routeIs('feuilles.*')" wire:navigate>
+                                Feuilles de notes
+                            </flux:sidebar.item>
+                        @endcanany
                         @can('viewAny', App\Models\CorrectionDonnees::class)
                             <flux:sidebar.item icon="clipboard-document-check" :href="route('corrections.index')" :current="request()->routeIs('corrections.*')" wire:navigate>
                                 Anomalies et corrections
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('viewAny', App\Models\RegleAcademique::class)
+                            <flux:sidebar.item icon="scale" :href="route('regles-academiques.index')" :current="request()->routeIs('regles-academiques.*')" wire:navigate>
+                                Règles académiques
                             </flux:sidebar.item>
                         @endcan
                         @can('viewAny', App\Models\Classe::class)

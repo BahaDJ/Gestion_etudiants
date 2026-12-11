@@ -13,8 +13,9 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Comptes utilisateurs : création (sans mot de passe connu de l'administrateur : un lien de définition
- * est envoyé), modification, activation / désactivation. Les autorisations sont dans UserPolicy.
+ * Comptes utilisateurs : création (sans mot de passe connu de l'administrateur : une invitation d'activation est
+ * envoyée), modification, activation / désactivation. Les autorisations sont dans UserPolicy. Les comptes des
+ * étudiants et enseignants sont provisionnés depuis leur fiche (ProvisionnementCompteService).
  */
 class UtilisateurService
 {
@@ -22,10 +23,11 @@ class UtilisateurService
         private readonly RoleService $roles,
         private readonly SessionsUtilisateurService $sessions,
         private readonly JournalAuditService $journal,
+        private readonly InvitationCompteService $invitations,
     ) {}
 
     /**
-     * @param  array{search?: ?string, role?: ?string, statut?: ?string, per_page?: int}  $filtres
+     * @param  array{search?: ?string, role?: ?string, statut?: ?string, acces?: ?string, per_page?: int}  $filtres
      * @return LengthAwarePaginator<int, User>
      */
     public function paginer(array $filtres): LengthAwarePaginator
@@ -33,7 +35,7 @@ class UtilisateurService
         $terme = trim((string) ($filtres['search'] ?? ''));
 
         return User::query()
-            ->with('attributionsRoles')
+            ->with(['attributionsRoles', 'derniereInvitation', 'etudiant:id,user_id,nom,prenom', 'enseignant:id,user_id,nom,prenom'])
             ->when($terme !== '', function (Builder $q) use ($terme): void {
                 $motif = '%'.addcslashes($terme, '\\%_').'%';
                 $q->where(fn (Builder $g) => $g->where('name', 'ilike', $motif)->orWhere('email', 'ilike', $motif));
@@ -41,6 +43,14 @@ class UtilisateurService
             ->when(Role::tryFrom((string) ($filtres['role'] ?? '')), fn (Builder $q, Role $role) => $q->whereHas('attributionsRoles', fn (Builder $r) => $r->where('role', $role->value)))
             ->when(($filtres['statut'] ?? '') === 'actif', fn (Builder $q) => $q->where('actif', true))
             ->when(($filtres['statut'] ?? '') === 'inactif', fn (Builder $q) => $q->where('actif', false))
+            ->when(($filtres['acces'] ?? '') === 'active', fn (Builder $q) => $q->whereNotNull('active_le'))
+            ->when(($filtres['acces'] ?? '') === 'non_active', fn (Builder $q) => $q->whereNull('active_le'))
+            ->when(($filtres['acces'] ?? '') === 'invitation_en_attente', fn (Builder $q) => $q->whereNull('active_le')
+                ->whereHas('invitations', fn (Builder $i) => $i->whereNull('acceptee_le')->whereNull('revoquee_le')->where('expire_le', '>', now())))
+            ->when(($filtres['acces'] ?? '') === 'invitation_expiree', fn (Builder $q) => $q->whereNull('active_le')
+                ->whereHas('invitations', fn (Builder $i) => $i->whereNull('acceptee_le')->whereNull('revoquee_le')->where('expire_le', '<=', now())))
+            ->when(($filtres['acces'] ?? '') === 'echec_envoi', fn (Builder $q) => $q->whereNull('active_le')
+                ->whereHas('invitations', fn (Builder $i) => $i->whereNull('acceptee_le')->whereNull('revoquee_le')->whereNull('envoyee_le')->whereNotNull('echec_envoi_le')))
             ->orderBy('name')
             ->orderBy('id')
             ->paginate((int) ($filtres['per_page'] ?? 15));
@@ -65,10 +75,11 @@ class UtilisateurService
                 $this->roles->attribuer($user, $role);
             }
 
+            // Premier accès = invitation d'activation (jamais un lien de réinitialisation), envoyée après validation.
+            $this->invitations->inviter($user);
+
             return $user;
         });
-
-        $this->envoyerLienReinitialisation($user);
 
         return $user;
     }
@@ -98,6 +109,8 @@ class UtilisateurService
 
         if ($emailChange) {
             $this->sessions->revoquer($user);
+            // L'invitation partie vers l'ancienne adresse ne doit plus servir : l'administrateur en renvoie une.
+            $this->invitations->revoquer($user, 'email_modifie');
         }
 
         return $user;
@@ -124,6 +137,7 @@ class UtilisateurService
 
         if (! $actif) {
             $this->sessions->revoquer($user);
+            $this->invitations->revoquer($user, 'compte_desactive');
         }
 
         return $user;

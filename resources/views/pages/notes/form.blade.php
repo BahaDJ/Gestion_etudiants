@@ -263,12 +263,13 @@ new class extends Component {
                     </flux:callout>
                 @elseif ($contexte !== null)
                     @if ($contexte['mode'] === 'programme')
-                        <flux:select wire:model="programme_matiere_id" label="Matière du programme" required>
-                            <flux:select.option value="">Choisir une matière</flux:select.option>
-                            @foreach ($contexte['options'] as $option)
-                                <flux:select.option :value="$option['id']" wire:key="note-pm-{{ $option['id'] }}">{{ $option['libelle'] }}</flux:select.option>
-                            @endforeach
-                        </flux:select>
+                        <flux:callout icon="information-circle" variant="secondary">
+                            <flux:callout.text>
+                                La classe de cet étudiant suit un programme : ses notes se saisissent dans une
+                                <flux:link :href="route('feuilles.index')" wire:navigate>feuille de notes</flux:link>,
+                                puis sont publiées après revue et approbation.
+                            </flux:callout.text>
+                        </flux:callout>
                     @else
                         <flux:select wire:model="matiere_id" label="Matière" required>
                             <flux:select.option value="">Choisir une matière</flux:select.option>

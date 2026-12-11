@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\EtatAffectation;
+use Carbon\CarbonInterface;
 use Database\Factories\AffectationEnseignantFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -57,8 +59,22 @@ class AffectationEnseignant extends Model
         return $this->belongsTo(Enseignant::class);
     }
 
+    /**
+     * Sans date de fin (« ouverte »), qu'elle ait commencé ou non. Pour l'état à une date, voir etat().
+     */
     public function estEnCours(): bool
     {
         return $this->date_fin === null;
+    }
+
+    public function etat(?CarbonInterface $date = null): EtatAffectation
+    {
+        $jour = ($date ?? today())->toDateString();
+
+        return match (true) {
+            $this->date_debut->toDateString() > $jour => EtatAffectation::AVenir,
+            $this->date_fin !== null && $this->date_fin->toDateString() < $jour => EtatAffectation::Terminee,
+            default => EtatAffectation::EnCours,
+        };
     }
 }

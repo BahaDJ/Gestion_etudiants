@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Etudiant;
+use App\Models\FeuilleNotes;
 use App\Models\Note;
 
 /**
@@ -27,7 +28,11 @@ class ResultatEtudiantService
      */
     public function pour(Etudiant $etudiant): array
     {
+        // Les notes de contrôle (rattrapage) n'entrent pas dans cette moyenne indicative : la mêler à la note de la
+        // session principale fausserait la moyenne arithmétique. Leur effet relève du moteur académique (D-RESIT-02).
         $notes = $etudiant->notes()
+            ->where(fn ($q) => $q->whereNull('feuille_notes_id')
+                ->orWhereNotIn('feuille_notes_id', FeuilleNotes::query()->whereNotNull('session_controle_id')->select('id')))
             ->with('matiere:id,intitule,coefficient')
             ->orderBy('matiere_id')
             ->orderBy('id')

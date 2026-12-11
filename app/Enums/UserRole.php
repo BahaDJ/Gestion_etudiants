@@ -3,8 +3,10 @@
 namespace App\Enums;
 
 /**
- * Rôles applicatifs (users.role). Les valeurs sont figées dans la migration
- * et dans la contrainte CHECK de la base : toute nouvelle valeur exige une migration.
+ * Colonne HISTORIQUE users.role, gelée depuis la migration 2026_12_05_100000 et JAMAIS lue par l'application :
+ * modifier cette valeur ne change aucun droit. Les droits viennent uniquement de user_roles (App\Enums\Role),
+ * à modifier depuis la page Utilisateurs (RoleService, journalisé). Conservée en attendant l'autorisation
+ * explicite de supprimer la colonne (opération destructive) ; valeurs figées par la contrainte CHECK users_role_valide.
  */
 enum UserRole: string
 {

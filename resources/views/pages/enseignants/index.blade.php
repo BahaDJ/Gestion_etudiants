@@ -95,9 +95,11 @@ new #[Title('Enseignants')] class extends Component {
         );
 
         $enseignant = app(EnseignantService::class)->creer($donnees);
+        // Le compte de connexion est provisionné avec la fiche ; le bilan reflète l'envoi réel de l'invitation.
+        $bilan = app(App\Services\ProvisionnementCompteService::class)->bilanCreation($enseignant, 'Fiche enseignant');
 
         Flux::modal('enseignant-form')->close();
-        Flux::toast(variant: 'success', text: 'Fiche enseignant créée.');
+        Flux::toast(variant: $bilan['variant'], text: $bilan['text']);
         $this->redirectRoute('enseignants.show', $enseignant, navigate: true);
     }
 }; ?>
@@ -205,7 +207,7 @@ new #[Title('Enseignants')] class extends Component {
         <form wire:submit="creer" class="space-y-6">
             <div>
                 <flux:heading size="lg">Nouvel enseignant</flux:heading>
-                <flux:subheading>La fiche est créée sans compte de connexion. Un compte existant peut ensuite y être lié.</flux:subheading>
+                <flux:subheading>Le compte de connexion est créé avec la fiche : l'enseignant reçoit à cette adresse une invitation pour choisir son mot de passe.</flux:subheading>
             </div>
 
             <flux:input wire:model="nom" label="Nom" required maxlength="100" autocomplete="off" />

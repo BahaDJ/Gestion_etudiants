@@ -4,6 +4,7 @@ namespace App\Actions\Fortify;
 
 use App\Concerns\PasswordValidationRules;
 use App\Models\User;
+use App\Services\InvitationCompteService;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Fortify\Contracts\ResetsUserPasswords;
 
@@ -25,5 +26,9 @@ class ResetUserPassword implements ResetsUserPasswords
         $user->forceFill([
             'password' => $input['password'],
         ])->save();
+
+        // Le titulaire a prouvé le contrôle de son adresse : l'activation est constatée et les invitations en
+        // attente deviennent inutiles. Aucune fiche académique n'est créée ni modifiée.
+        app(InvitationCompteService::class)->constaterActivation($user, 'reinitialisation');
     }
 }

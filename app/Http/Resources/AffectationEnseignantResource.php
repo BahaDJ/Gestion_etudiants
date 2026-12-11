@@ -23,7 +23,9 @@ class AffectationEnseignantResource extends JsonResource
             'enseignant' => new EnseignantResource($this->whenLoaded('enseignant')),
             'date_debut' => $this->date_debut->toDateString(),
             'date_fin' => $this->date_fin?->toDateString(),
-            'en_cours' => $this->date_fin === null,
+            // Historique du contrat : « en_cours » = sans date de fin. L'état à la date du jour est « etat ».
+            'en_cours' => $this->estEnCours(),
+            'etat' => $this->etat()->value,
         ];
     }
 }

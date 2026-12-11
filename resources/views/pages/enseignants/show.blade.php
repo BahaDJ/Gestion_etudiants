@@ -9,6 +9,8 @@ use App\Models\Matiere;
 use App\Models\User;
 use App\Services\CompteEnseignantService;
 use App\Services\EnseignantService;
+use App\Services\InvitationCompteService;
+use App\Services\ProvisionnementCompteService;
 use App\Support\ReglesFormulaire;
 use Flux\Flux;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -47,7 +49,47 @@ new #[Title('Fiche enseignant')] class extends Component {
     #[Computed]
     public function enseignant(): Enseignant
     {
-        return app(EnseignantService::class)->charger(Enseignant::query()->with('user:id,name,email,actif')->findOrFail($this->enseignantId));
+        return app(EnseignantService::class)->charger(Enseignant::query()->with(['user:id,name,email,actif,active_le,derniere_connexion_le', 'user.derniereInvitation'])->findOrFail($this->enseignantId));
+    }
+
+    /** Compte existant qui porte déjà l'adresse de la fiche (conflit à résoudre par une personne). */
+    #[Computed]
+    public function compteHomonyme(): ?User
+    {
+        return $this->enseignant->user_id === null ? app(ProvisionnementCompteService::class)->compteHomonyme($this->enseignant->email) : null;
+    }
+
+    public function provisionner(): void
+    {
+        $enseignant = Enseignant::query()->findOrFail($this->enseignantId);
+        Gate::authorize('gererCompte', $enseignant);
+
+        if (! $enseignant->actif) {
+            throw ValidationException::withMessages(['user_id' => 'Fiche désactivée : aucun compte n\'est créé pour un enseignant inactif.']);
+        }
+
+        $resultat = app(ProvisionnementCompteService::class)->enseignant($enseignant);
+        unset($this->enseignant, $this->comptesEligibles, $this->compteHomonyme);
+        $invitation = $this->enseignant->user?->derniereInvitation;
+
+        match (true) {
+            $resultat === ProvisionnementCompteService::CONFLIT_EMAIL => Flux::toast(variant: 'warning', text: 'Aucun compte créé : cette adresse appartient déjà à un compte. Vérifiez qu\'il s\'agit bien de cet enseignant avant de le lier.'),
+            $resultat === ProvisionnementCompteService::DEJA_LIE => Flux::toast(text: 'La fiche a déjà un compte.'),
+            $invitation?->envoyee_le !== null => Flux::toast(variant: 'success', text: 'Compte créé et invitation envoyée.'),
+            default => Flux::toast(variant: 'danger', text: 'Compte créé, mais l\'envoi de l\'invitation a échoué : renvoyez-la après vérification de la messagerie.'),
+        };
+    }
+
+    public function renvoyerInvitation(): void
+    {
+        $enseignant = Enseignant::query()->with('user')->findOrFail($this->enseignantId);
+        Gate::authorize('gererCompte', $enseignant);
+
+        $invitation = app(InvitationCompteService::class)->inviter($enseignant->user ?? abort(404));
+        unset($this->enseignant);
+        $invitation->refresh()->envoyee_le
+            ? Flux::toast(variant: 'success', text: 'Nouvelle invitation envoyée à '.$enseignant->user->email.' ; la précédente ne fonctionne plus.')
+            : Flux::toast(variant: 'danger', text: 'L\'envoi du courriel a échoué. Vérifiez la configuration de messagerie puis renvoyez l\'invitation.');
     }
 
     /**
@@ -246,22 +288,40 @@ new #[Title('Fiche enseignant')] class extends Component {
                     <flux:badge size="sm" color="blue" icon="link">Compte lié</flux:badge>
                     @if ($enseignant->user && auth()->user()->can('view', $enseignant->user))
                         <flux:link :href="route('utilisateurs.show', $enseignant->user)" wire:navigate>{{ $enseignant->user->name }}</flux:link>
+                    @endif
+                    @if ($enseignant->user)
                         <flux:text class="text-sm break-all">{{ $enseignant->user->email }}</flux:text>
-                        @unless ($enseignant->user->actif)
-                            <flux:badge size="sm" color="zinc">Compte désactivé</flux:badge>
-                        @endunless
+                        <x-ui.etat-acces :user="$enseignant->user" />
                     @endif
                 </div>
-                <flux:text class="text-sm">L'enseignant consulte ses propres affectations avec ce compte. Délier le compte ne modifie ni la fiche ni les affectations.</flux:text>
+                <flux:text class="text-sm">L'enseignant consulte ses propres affectations avec ce compte, après l'avoir activé avec le lien reçu par courriel. Délier le compte ne modifie ni la fiche ni les affectations.</flux:text>
                 @can('gererCompte', $enseignant)
-                    <flux:button size="sm" icon="link-slash" wire:click="demanderDeliaison">Délier le compte</flux:button>
+                    <div class="flex flex-wrap gap-2">
+                        @if ($enseignant->user && $enseignant->user->actif && $enseignant->user->active_le === null)
+                            <flux:button size="sm" icon="envelope" wire:click="renvoyerInvitation" wire:confirm="Envoyer une nouvelle invitation d'activation ? La précédente ne fonctionnera plus.">Renvoyer l'invitation</flux:button>
+                        @endif
+                        <flux:button size="sm" icon="link-slash" wire:click="demanderDeliaison">Délier le compte</flux:button>
+                    </div>
                 @endcan
             @else
-                <flux:text class="text-sm">Aucun compte lié. Seul un compte existant ayant le rôle « Enseignant » peut être lié ; aucun compte n'est créé ni rapproché automatiquement.</flux:text>
+                <flux:error name="user_id" />
+                @if ($this->compteHomonyme)
+                    <flux:callout icon="exclamation-triangle" variant="warning">
+                        <flux:callout.heading>Adresse déjà utilisée par un compte</flux:callout.heading>
+                        <flux:callout.text>Un compte existe déjà avec l'adresse {{ $enseignant->email }}. Il n'est jamais lié automatiquement : vérifiez qu'il appartient bien à cet enseignant puis liez-le ci-dessous, ou corrigez l'une des deux adresses.</flux:callout.text>
+                    </flux:callout>
+                @else
+                    <flux:text class="text-sm">Aucun compte lié (fiche antérieure au provisionnement automatique, ou compte délié).</flux:text>
+                    @can('gererCompte', $enseignant)
+                        @if ($enseignant->actif)
+                            <flux:button size="sm" variant="primary" icon="user-plus" wire:click="provisionner" wire:confirm="Créer le compte de connexion de cet enseignant et lui envoyer une invitation d'activation à {{ $enseignant->email }} ?">Créer le compte et envoyer l'invitation</flux:button>
+                        @endif
+                    @endcan
+                @endif
                 @can('gererCompte', $enseignant)
                     @can('viewAny', App\Models\User::class)
                         @if ($this->comptesEligibles->isEmpty())
-                            <flux:text class="text-sm">Aucun compte éligible : attribuez d'abord le rôle « Enseignant » à un compte depuis la page Utilisateurs.</flux:text>
+                            <flux:text class="text-sm">Aucun compte existant à lier (comptes ayant le rôle « Enseignant » et sans fiche).</flux:text>
                         @else
                             <form wire:submit="demanderLiaison" class="flex flex-col gap-2 sm:flex-row sm:items-start">
                                 <div class="flex-1">
@@ -302,7 +362,6 @@ new #[Title('Fiche enseignant')] class extends Component {
                         <flux:table.rows>
                             @foreach ($this->affectations as $affectation)
                                 @php($programme = $affectation->programmeMatiere?->unite?->programme)
-                                @php($terminee = $affectation->date_fin !== null && $affectation->date_fin->lt(today()))
                                 <flux:table.row :key="$affectation->id">
                                     <flux:table.cell variant="strong">{{ $affectation->programmeMatiere?->matiere?->intitule ?? '—' }}</flux:table.cell>
                                     <flux:table.cell class="hidden md:table-cell">
@@ -320,13 +379,8 @@ new #[Title('Fiche enseignant')] class extends Component {
                                         {{ $affectation->date_debut->format('d/m/Y') }} → {{ $affectation->date_fin?->format('d/m/Y') ?? 'sans date de fin' }}
                                     </flux:table.cell>
                                     <flux:table.cell class="hidden sm:table-cell">
-                                        @if ($terminee)
-                                            <flux:badge size="sm" color="zinc">Terminée</flux:badge>
-                                        @elseif ($affectation->date_debut->gt(today()))
-                                            <flux:badge size="sm" color="blue">À venir</flux:badge>
-                                        @else
-                                            <flux:badge size="sm" color="green">En cours</flux:badge>
-                                        @endif
+                                        @php($etat = $affectation->etat())
+                                        <flux:badge size="sm" :color="$etat->couleur()">{{ $etat->libelle() }}</flux:badge>
                                     </flux:table.cell>
                                 </flux:table.row>
                             @endforeach

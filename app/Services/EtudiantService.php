@@ -13,8 +13,8 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Logique de gestion des dossiers étudiants. Un Etudiant est un dossier académique,
- * pas un compte : aucun User n'est créé ni modifié ici.
+ * Logique de gestion des dossiers étudiants. Un Etudiant est un dossier académique ; son compte de connexion est
+ * provisionné à la création par ProvisionnementCompteService (même transaction), jamais modifié ici ensuite.
  */
 class EtudiantService
 {
@@ -32,17 +32,19 @@ class EtudiantService
         // Défense en profondeur : seuls les champs explicitement autorisés peuvent servir au tri.
         $tri = in_array($tri, IndexEtudiantRequest::TRIS_AUTORISES, true) ? $tri : 'nom';
         $sens = ($filtres['sort_dir'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
+        $classeId = $filtres['classe_id'] ?? null;
+        $recherche = $filtres['search'] ?? null;
 
         return Etudiant::query()
             ->with('classe')
             ->withCount('notes')
             ->when(
-                filled($filtres['classe_id'] ?? null),
-                fn (Builder $query) => $query->where('classe_id', (int) $filtres['classe_id'])
+                filled($classeId),
+                fn (Builder $query) => $query->where('classe_id', (int) $classeId)
             )
             ->when(
-                filled($filtres['search'] ?? null),
-                fn (Builder $query) => $this->appliquerRecherche($query, (string) $filtres['search'])
+                filled($recherche),
+                fn (Builder $query) => $this->appliquerRecherche($query, (string) $recherche)
             )
             // Étudiants sans aucune note (indicateur « À traiter » du tableau de bord).
             ->when((bool) ($filtres['sans_note'] ?? false), fn (Builder $query) => $query->doesntHave('notes'))
@@ -62,9 +64,15 @@ class EtudiantService
      */
     public function creer(array $donnees): Etudiant
     {
-        $etudiant = Etudiant::query()->create(Arr::only($donnees, self::CHAMPS_MODIFIABLES));
+        // Fiche et compte (rôle, liaison, invitation) : tout ou rien ; le courriel part après validation.
+        $etudiant = DB::transaction(function () use ($donnees): Etudiant {
+            $etudiant = Etudiant::query()->create(Arr::only($donnees, self::CHAMPS_MODIFIABLES));
+            app(ProvisionnementCompteService::class)->etudiant($etudiant);
 
-        return $this->charger($etudiant);
+            return $etudiant;
+        });
+
+        return $this->charger($etudiant->refresh());
     }
 
     /**
@@ -103,6 +111,11 @@ class EtudiantService
 
                 if ($nombreDeNotes > 0) {
                     throw EtudiantNonSupprimableException::parceQuIlADesNotes($nombreDeNotes);
+                }
+
+                // Le compte lié est conservé (jamais supprimé ici) mais ne peut plus être activé pour cette fiche.
+                if ($verrouille->user !== null) {
+                    app(InvitationCompteService::class)->revoquer($verrouille->user, 'fiche_supprimee');
                 }
 
                 $verrouille->delete();
